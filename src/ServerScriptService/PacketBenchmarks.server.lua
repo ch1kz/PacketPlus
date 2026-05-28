@@ -1,17 +1,17 @@
 --!strict
 --!native
 
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
+local players = game:GetService("Players")
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local workspaceService = game:GetService("Workspace")
 
-local Shared = require(ReplicatedStorage:WaitForChild("PacketBenchmarkShared"))
+local shared = require(replicatedStorage:WaitForChild("PacketBenchmarkShared"))
 
-local remotesFolder = ReplicatedStorage:FindFirstChild(Shared.REMOTE_FOLDER_NAME)
+local remotesFolder = replicatedStorage:FindFirstChild(shared.remoteFolderName)
 if remotesFolder == nil then
 	remotesFolder = Instance.new("Folder")
-	remotesFolder.Name = Shared.REMOTE_FOLDER_NAME
-	remotesFolder.Parent = ReplicatedStorage
+	remotesFolder.Name = shared.remoteFolderName
+	remotesFolder.Parent = replicatedStorage
 end
 
 local function getOrCreateRemote(name: string, className: string): Instance
@@ -26,11 +26,11 @@ local function getOrCreateRemote(name: string, className: string): Instance
 	return remote
 end
 
-local PreparePhaseRemote = getOrCreateRemote(Shared.PREPARE_FUNCTION_NAME, "RemoteFunction") :: RemoteFunction
-local SubmitResultRemote = getOrCreateRemote(Shared.RESULT_EVENT_NAME, "RemoteEvent") :: RemoteEvent
-local RemoteEventBaseline = getOrCreateRemote(Shared.REMOTE_EVENT_NAME, "RemoteEvent") :: RemoteEvent
-local UnreliableRemoteEventBaseline = getOrCreateRemote(Shared.UNRELIABLE_REMOTE_EVENT_NAME, "UnreliableRemoteEvent") :: any
-local StartBenchmarkRemote = getOrCreateRemote(Shared.START_FUNCTION_NAME, "RemoteFunction") :: RemoteFunction
+local preparePhaseRemote = getOrCreateRemote(shared.prepareFunctionName, "RemoteFunction") :: RemoteFunction
+local submitResultRemote = getOrCreateRemote(shared.resultEventName, "RemoteEvent") :: RemoteEvent
+local remoteEventBaseline = getOrCreateRemote(shared.remoteEventName, "RemoteEvent") :: RemoteEvent
+local unreliableRemoteEventBaseline = getOrCreateRemote(shared.unreliableRemoteEventName, "UnreliableRemoteEvent") :: any
+local startBenchmarkRemote = getOrCreateRemote(shared.startFunctionName, "RemoteFunction") :: RemoteFunction
 
 print("[PacketBenchmark] Server initialized; call PacketBenchmarkClient.run(...) from the client")
 
@@ -203,7 +203,7 @@ local function canCompareAdjustedTraffic(packetResult: PhaseResult, remoteResult
 end
 
 local function waitForServerTime(targetServerTime: number)
-	while Workspace:GetServerTimeNow() < targetServerTime do
+	while workspaceService:GetServerTimeNow() < targetServerTime do
 		task.wait()
 	end
 end
@@ -247,12 +247,12 @@ local function preparePhase(
 ): number
 	clearPhaseResult(player, phaseName)
 
-	local startAt = Workspace:GetServerTimeNow() + options.leadingBaselineSeconds
+	local startAt = workspaceService:GetServerTimeNow() + options.leadingBaselineSeconds
 	local payload = {
 		phaseName = phaseName,
 		system = systemName,
 		mode = scenario.label,
-		runId = Shared.createRunId(systemName),
+		runId = shared.createRunId(systemName),
 		scenarioKey = scenario.key,
 		expectedMessages = messageCount,
 		payloadKbits = payloadKbits,
@@ -262,7 +262,7 @@ local function preparePhase(
 	}
 
 	local ok, response = pcall(function()
-		return PreparePhaseRemote:InvokeClient(player, payload)
+		return preparePhaseRemote:InvokeClient(player, payload)
 	end)
 
 	if not ok then
@@ -476,12 +476,12 @@ end
 local function sendPacketScenario(player: Player, scenario, messageCount: number)
 	for index = 1, messageCount do
 		local payload = table.pack(scenario.makePayload(index))
-		scenario.packet:FireClient(player, table.unpack(payload, 1, payload.n))
+		scenario.packet:fireClient(player, table.unpack(payload, 1, payload.n))
 	end
 end
 
 local function sendRemoteScenario(player: Player, scenario, messageCount: number)
-	local remote = if scenario.unreliable == true then UnreliableRemoteEventBaseline else RemoteEventBaseline
+	local remote = if scenario.unreliable == true then unreliableRemoteEventBaseline else remoteEventBaseline
 
 	for index = 1, messageCount do
 		local payload = table.pack(scenario.makePayload(index))
@@ -498,7 +498,7 @@ local function runShortBurst(player: Player, scenarios: { any }, options): ({ Ph
 	local remoteResults = {}
 
 	for index, scenario in scenarios do
-		local packetPayloadKbits = Shared.measurePacketPayloadBytes(scenario, options.messageCount) * 8 / 1000
+		local packetPayloadKbits = shared.measurePacketPayloadBytes(scenario, options.messageCount) * 8 / 1000
 
 		print(string.format("[PacketBenchmark] Starting Packet phase for %s", scenario.label))
 		local packetStartAt = preparePhase(player, "packet_" .. scenario.key, "Packet", scenario, options.messageCount, packetPayloadKbits, options)
@@ -508,7 +508,7 @@ local function runShortBurst(player: Player, scenarios: { any }, options): ({ Ph
 
 		task.wait(1)
 
-		local remotePayloadKbits = Shared.estimateRemotePayloadBytes(scenario, options.messageCount) * 8 / 1000
+		local remotePayloadKbits = shared.estimateRemotePayloadBytes(scenario, options.messageCount) * 8 / 1000
 
 		local remoteSystemName = getRemoteSystemName(scenario)
 
@@ -530,9 +530,9 @@ local function runNetworkStress(player: Player, scenarios: { any }, codecProfile
 
 	for index, scenario in scenarios do
 		local codecProfile = codecProfiles[index]
-		local stressMessageCount = Shared.getNetworkStressMessageCount(codecProfile.packetBytesPerMessage, options)
-		local packetPayloadKbits = Shared.measurePacketPayloadBytes(scenario, stressMessageCount) * 8 / 1000
-		local remotePayloadKbits = Shared.estimateRemotePayloadBytes(scenario, stressMessageCount) * 8 / 1000
+		local stressMessageCount = shared.getNetworkStressMessageCount(codecProfile.packetBytesPerMessage, options)
+		local packetPayloadKbits = shared.measurePacketPayloadBytes(scenario, stressMessageCount) * 8 / 1000
+		local remotePayloadKbits = shared.estimateRemotePayloadBytes(scenario, stressMessageCount) * 8 / 1000
 
 		print(string.format(
 			"[PacketBenchmark] Starting Packet network stress for %s (%d messages)",
@@ -583,7 +583,7 @@ local function runNetworkStress(player: Player, scenarios: { any }, codecProfile
 end
 
 local function runPacketBenchmark(player: Player, options)
-	local scenarios = Shared.getScenarios(options)
+	local scenarios = shared.getScenarios(options)
 
 	if #scenarios == 0 then
 		warn("[PacketBenchmark] No scenarios matched the requested filter")
@@ -595,7 +595,7 @@ local function runPacketBenchmark(player: Player, options)
 	if options.runCodecProfile or options.runNetworkStress then
 		for index, scenario in scenarios do
 			print(string.format("[PacketBenchmark] Profiling local codec for %s", scenario.label))
-			codecProfiles[index] = Shared.profilePacketCodec(scenario, options.codecProfileCount)
+			codecProfiles[index] = shared.profilePacketCodec(scenario, options.codecProfileCount)
 		end
 	end
 
@@ -616,7 +616,7 @@ local function runPacketBenchmark(player: Player, options)
 end
 
 local function runBenchmarkForPlayer(player: Player, rawOptions: any?)
-	local options = Shared.resolveOptions(rawOptions)
+	local options = shared.resolveOptions(rawOptions)
 
 	if not options.runCodecProfile and not options.runShortBurst and not options.runNetworkStress then
 		warn("[PacketBenchmark] Nothing to run: all phases are disabled")
@@ -627,7 +627,7 @@ local function runBenchmarkForPlayer(player: Player, rawOptions: any?)
 		task.wait(options.startDelaySeconds)
 	end
 
-	if player.Parent ~= Players then
+	if player.Parent ~= players then
 		return
 	end
 
@@ -637,7 +637,7 @@ local function runBenchmarkForPlayer(player: Player, rawOptions: any?)
 	runPacketBenchmark(player, options)
 end
 
-SubmitResultRemote.OnServerEvent:Connect(function(player: Player, result: any)
+submitResultRemote.OnServerEvent:Connect(function(player: Player, result: any)
 	if type(result) ~= "table" or type(result.phaseName) ~= "string" then
 		return
 	end
@@ -652,7 +652,7 @@ SubmitResultRemote.OnServerEvent:Connect(function(player: Player, result: any)
 	playerResults[result.phaseName] = result :: PhaseResult
 end)
 
-StartBenchmarkRemote.OnServerInvoke = function(player: Player, options: any?)
+startBenchmarkRemote.OnServerInvoke = function(player: Player, options: any?)
 	if benchmarkInProgress then
 		return false, "benchmark already running"
 	end
@@ -671,6 +671,6 @@ StartBenchmarkRemote.OnServerInvoke = function(player: Player, options: any?)
 	return true, "started"
 end
 
-Players.PlayerRemoving:Connect(function(player: Player)
+players.PlayerRemoving:Connect(function(player: Player)
 	phaseResultsByPlayer[player] = nil
 end)

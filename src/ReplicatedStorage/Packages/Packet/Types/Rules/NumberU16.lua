@@ -1,5 +1,5 @@
 --!strict
 
-local RuleBuilders = require(script.Parent.Parent.RuleBuilders)
+local ruleBuilders = require(script.Parent.Parent.RuleBuilders)
 
-return RuleBuilders.fixed("NumberU16", ("NumberU16" :: any) :: number, 2, "ReadU16", "WriteU16")
+return ruleBuilders.fixed("NumberU16", ("NumberU16" :: any) :: number, 2, "readU16", "writeU16")

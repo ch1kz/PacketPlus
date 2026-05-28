@@ -1,30 +1,30 @@
 --!strict
 --!native
 
-local ROTATION_SCALE = 40.58451048843331
+local rotationScale = 40.58451048843331
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 
 	local function readCFrameF32U8(): CFrame
 		return CFrame.fromEulerAnglesXYZ(
-			context.ReadU8() / ROTATION_SCALE,
-			context.ReadU8() / ROTATION_SCALE,
-			context.ReadU8() / ROTATION_SCALE
-		) + Vector3.new(context.ReadF32(), context.ReadF32(), context.ReadF32())
+			context.readU8() / rotationScale,
+			context.readU8() / rotationScale,
+			context.readU8() / rotationScale
+		) + Vector3.new(context.readF32(), context.readF32(), context.readF32())
 	end
 
 	local function writeCFrameF32U8(value: CFrame)
 		local rx, ry, rz = value:ToEulerAnglesXYZ()
 
-		context.Allocate(15)
-		context.WriteU8(rx * ROTATION_SCALE + 0.5)
-		context.WriteU8(ry * ROTATION_SCALE + 0.5)
-		context.WriteU8(rz * ROTATION_SCALE + 0.5)
-		context.WriteF32(value.X)
-		context.WriteF32(value.Y)
-		context.WriteF32(value.Z)
+		context.allocate(15)
+		context.writeU8(rx * rotationScale + 0.5)
+		context.writeU8(ry * rotationScale + 0.5)
+		context.writeU8(rz * rotationScale + 0.5)
+		context.writeF32(value.X)
+		context.writeF32(value.Y)
+		context.writeF32(value.Z)
 	end
 
-	registry.RegisterType("CFrameF32U8", ("CFrameF32U8" :: any) :: CFrame, readCFrameF32U8, writeCFrameF32U8)
+	registry.registerType("CFrameF32U8", ("CFrameF32U8" :: any) :: CFrame, readCFrameF32U8, writeCFrameF32U8)
 end

@@ -1,5 +1,5 @@
 --!strict
 
-local RuleBuilders = require(script.Parent.Parent.RuleBuilders)
+local ruleBuilders = require(script.Parent.Parent.RuleBuilders)
 
-return RuleBuilders.fixed("NumberS32", ("NumberS32" :: any) :: number, 4, "ReadS32", "WriteS32")
+return ruleBuilders.fixed("NumberS32", ("NumberS32" :: any) :: number, 4, "readS32", "writeS32")

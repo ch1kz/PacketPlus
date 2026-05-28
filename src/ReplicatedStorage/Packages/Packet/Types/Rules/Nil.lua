@@ -10,6 +10,6 @@ return function(registry)
 	local function writeNil(_value: nil)
 	end
 
-	registry.RegisterType("Nil", descriptor, readNil, writeNil)
-	registry.RegisterAnyAlias(0, "nil", descriptor)
+	registry.registerType("Nil", descriptor, readNil, writeNil)
+	registry.registerAnyAlias(0, "nil", descriptor)
 end

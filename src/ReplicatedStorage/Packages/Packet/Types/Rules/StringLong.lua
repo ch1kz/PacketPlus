@@ -2,19 +2,19 @@
 --!native
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 
 	local function readStringLong(): string
-		return context.ReadString(context.ReadU16())
+		return context.readString(context.readU16())
 	end
 
 	local function writeStringLong(value: string)
 		local length = #value
 
-		context.Allocate(2 + length)
-		context.WriteU16(length)
-		context.WriteString(value)
+		context.allocate(2 + length)
+		context.writeU16(length)
+		context.writeString(value)
 	end
 
-	registry.RegisterType("StringLong", ("StringLong" :: any) :: string, readStringLong, writeStringLong)
+	registry.registerType("StringLong", ("StringLong" :: any) :: string, readStringLong, writeStringLong)
 end

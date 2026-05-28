@@ -1,43 +1,43 @@
 --!strict
 
-local PacketRegistry = {}
+local packetRegistry = {}
 
 local packets = {}
 local packetCounter = 0
 
-function PacketRegistry.get(identifier: string | number): any
+function packetRegistry.get(identifier: string | number): any
 	return packets[identifier]
 end
 
-function PacketRegistry.set(identifier: string | number, packet: any)
+function packetRegistry.set(identifier: string | number, packet: any)
 	packets[identifier] = packet
 end
 
-function PacketRegistry.remove(identifier: string | number)
+function packetRegistry.remove(identifier: string | number)
 	packets[identifier] = nil
 end
 
-function PacketRegistry.assignServerId(name: string, packet: any, attributesRemote: Instance): number
+function packetRegistry.assignServerId(name: string, packet: any, attributesRemote: Instance): number
 	local packetId = packetCounter
 
 	packetCounter += 1
-	packet.Id = packetId
+	packet.id = packetId
 	attributesRemote:SetAttribute(name, packetId)
 	packets[packetId] = packet
 
 	return packetId
 end
 
-function PacketRegistry.replacePacketId(packet: any, packetId: number?)
-	if packet.Id ~= nil then
-		packets[packet.Id] = nil
+function packetRegistry.replacePacketId(packet: any, packetId: number?)
+	if packet.id ~= nil then
+		packets[packet.id] = nil
 	end
 
-	packet.Id = packetId
+	packet.id = packetId
 
 	if packetId ~= nil then
 		packets[packetId] = packet
 	end
 end
 
-return table.freeze(PacketRegistry)
+return table.freeze(packetRegistry)

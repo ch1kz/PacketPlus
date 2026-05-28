@@ -2,21 +2,21 @@
 --!native
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 	local descriptor = ("Buffer" :: any) :: buffer
 
 	local function readBuffer(): buffer
-		return context.ReadBuffer(context.ReadU8())
+		return context.readBuffer(context.readU8())
 	end
 
 	local function writeBuffer(value: buffer)
 		local length = buffer.len(value)
 
-		context.Allocate(1 + length)
-		context.WriteU8(length)
-		context.WriteBuffer(value)
+		context.allocate(1 + length)
+		context.writeU8(length)
+		context.writeBuffer(value)
 	end
 
-	registry.RegisterType("Buffer", descriptor, readBuffer, writeBuffer)
-	registry.RegisterAnyAlias(12, "buffer", descriptor)
+	registry.registerType("Buffer", descriptor, readBuffer, writeBuffer)
+	registry.registerAnyAlias(12, "buffer", descriptor)
 end

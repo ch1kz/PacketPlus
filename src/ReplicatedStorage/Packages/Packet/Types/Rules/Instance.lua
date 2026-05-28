@@ -1,17 +1,17 @@
 --!strict
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 	local descriptor = ("Instance" :: any) :: Instance
 
 	local function readInstance(): Instance
-		return context.ReadInstance()
+		return context.readInstance()
 	end
 
 	local function writeInstance(value: Instance)
-		context.WriteInstance(value)
+		context.writeInstance(value)
 	end
 
-	registry.RegisterType("Instance", descriptor, readInstance, writeInstance)
-	registry.RegisterAnyAlias(13, "Instance", descriptor)
+	registry.registerType("Instance", descriptor, readInstance, writeInstance)
+	registry.registerAnyAlias(13, "Instance", descriptor)
 end

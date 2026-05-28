@@ -1,23 +1,23 @@
 --!strict
 --!native
 
-local HttpService = game:GetService("HttpService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local httpService = game:GetService("HttpService")
+local replicatedStorage = game:GetService("ReplicatedStorage")
 
-local packetPackage = ReplicatedStorage:WaitForChild("Packages"):WaitForChild("Packet")
-local Packet = require(packetPackage)
-local t = Packet
+local packetPackage = replicatedStorage:WaitForChild("Packages"):WaitForChild("Packet")
+local packet = require(packetPackage)
+local packetTypes = packet
 
-local Shared = {}
+local shared = {}
 
-Shared.REMOTE_FOLDER_NAME = "PacketBenchmarkRemotes"
-Shared.PREPARE_FUNCTION_NAME = "PreparePhase"
-Shared.RESULT_EVENT_NAME = "SubmitPhaseResult"
-Shared.REMOTE_EVENT_NAME = "RemoteEventBaseline"
-Shared.UNRELIABLE_REMOTE_EVENT_NAME = "UnreliableRemoteEventBaseline"
-Shared.START_FUNCTION_NAME = "StartBenchmark"
+shared.remoteFolderName = "PacketBenchmarkRemotes"
+shared.prepareFunctionName = "PreparePhase"
+shared.resultEventName = "SubmitPhaseResult"
+shared.remoteEventName = "RemoteEventBaseline"
+shared.unreliableRemoteEventName = "UnreliableRemoteEventBaseline"
+shared.startFunctionName = "StartBenchmark"
 
-Shared.DEFAULT_OPTIONS = table.freeze({
+shared.defaultOptions = table.freeze({
 	leadingBaselineSeconds = 1.1,
 	trailingCaptureSeconds = 0.9,
 	phaseMaxCaptureSeconds = 8,
@@ -67,9 +67,9 @@ local function buildScenarioSet(values: any): { [string]: boolean }?
 	return if next(scenarioSet) == nil then nil else scenarioSet
 end
 
-function Shared.resolveOptions(options: any?): { [string]: any }
+function shared.resolveOptions(options: any?): { [string]: any }
 	local source: any = if type(options) == "table" then options else {}
-	local defaults = Shared.DEFAULT_OPTIONS
+	local defaults = shared.defaultOptions
 	local messageCount = optionInteger(source, "messageCount", defaults.messageCount, 1)
 	local networkStressMaxMessages = optionInteger(source, "networkStressMaxMessages", defaults.networkStressMaxMessages, 1)
 
@@ -90,8 +90,8 @@ function Shared.resolveOptions(options: any?): { [string]: any }
 	}
 end
 
-function Shared.createRunId(systemName: string): string
-	return string.format("%s_%s", string.lower(systemName), HttpService:GenerateGUID(false))
+function shared.createRunId(systemName: string): string
+	return string.format("%s_%s", string.lower(systemName), httpService:GenerateGUID(false))
 end
 
 local function colorFromIndex(index: number): Color3
@@ -182,7 +182,7 @@ local function estimatePackedBitsRemoteBytes(_index: number): number
 	return 80
 end
 
-local CHARACTER_CODES = {
+local characterCodes = {
 	"AB12cd",
 	"Spawn01",
 	"User42",
@@ -190,7 +190,7 @@ local CHARACTER_CODES = {
 }
 
 local function makeCharactersPayload(index: number)
-	return index, CHARACTER_CODES[(index - 1) % #CHARACTER_CODES + 1]
+	return index, characterCodes[(index - 1) % #characterCodes + 1]
 end
 
 local function estimateCharactersRemoteBytes(index: number): number
@@ -198,7 +198,7 @@ local function estimateCharactersRemoteBytes(index: number): number
 	return 8 + #payload
 end
 
-local ENUM_VALUES = {
+local enumValues = {
 	Enum.Material.Plastic,
 	Enum.Material.Grass,
 	Enum.Material.Metal,
@@ -206,7 +206,7 @@ local ENUM_VALUES = {
 }
 
 local function makeEnumPayload(index: number)
-	return index, ENUM_VALUES[(index - 1) % #ENUM_VALUES + 1]
+	return index, enumValues[(index - 1) % #enumValues + 1]
 end
 
 local function estimateEnumRemoteBytes(_index: number): number
@@ -239,13 +239,13 @@ local function estimateAnyRemoteBytes(_index: number): number
 	return 72
 end
 
-local SCENARIOS = {
+local scenarioDefinitions = {
 	{
 		key = "u16_pair",
 		label = "NumberU16 x3",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.U16Pair",
-			args = { t.NumberU16, t.NumberU16, t.NumberU16 },
+			arguments = { packetTypes.NumberU16, packetTypes.NumberU16, packetTypes.NumberU16 },
 		}),
 		makePayload = makeU16PairPayload,
 		estimateRemoteBytes = estimateU16PairRemoteBytes,
@@ -253,9 +253,9 @@ local SCENARIOS = {
 	{
 		key = "vector3_f32",
 		label = "Vector3F32",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.Vector3F32",
-			args = { t.NumberU16, t.Vector3F32 },
+			arguments = { packetTypes.NumberU16, packetTypes.Vector3F32 },
 		}),
 		makePayload = makeVectorPayload,
 		estimateRemoteBytes = estimateVectorRemoteBytes,
@@ -263,9 +263,9 @@ local SCENARIOS = {
 	{
 		key = "string_long",
 		label = "StringLong",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.StringLong",
-			args = { t.NumberU16, t.StringLong },
+			arguments = { packetTypes.NumberU16, packetTypes.StringLong },
 		}),
 		makePayload = makeStringPayload,
 		estimateRemoteBytes = estimateStringRemoteBytes,
@@ -273,9 +273,9 @@ local SCENARIOS = {
 	{
 		key = "transform",
 		label = "CFrame+Color+Bool",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.Transform",
-			args = { t.NumberU16, t.CFrameF32U16, t.Color3, t.Boolean8 },
+			arguments = { packetTypes.NumberU16, packetTypes.CFrameF32U16, packetTypes.Color3, packetTypes.Boolean8 },
 		}),
 		makePayload = makeTransformPayload,
 		estimateRemoteBytes = estimateTransformRemoteBytes,
@@ -283,9 +283,9 @@ local SCENARIOS = {
 	{
 		key = "u16_array",
 		label = "Array<NumberU16>",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.U16Array",
-			args = { t.NumberU16, t.Array(t.NumberU16) },
+			arguments = { packetTypes.NumberU16, packetTypes.array(packetTypes.NumberU16) },
 		}),
 		makePayload = makeArrayPayload,
 		estimateRemoteBytes = estimateArrayRemoteBytes,
@@ -293,9 +293,9 @@ local SCENARIOS = {
 	{
 		key = "packed_bits",
 		label = "Boolean1+NumberU4",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.PackedBits",
-			args = { t.NumberU16, t.Boolean1, t.NumberU4 },
+			arguments = { packetTypes.NumberU16, packetTypes.Boolean1, packetTypes.NumberU4 },
 		}),
 		makePayload = makePackedBitsPayload,
 		estimateRemoteBytes = estimatePackedBitsRemoteBytes,
@@ -303,9 +303,9 @@ local SCENARIOS = {
 	{
 		key = "characters",
 		label = "Characters",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.Characters",
-			args = { t.NumberU16, t.Characters },
+			arguments = { packetTypes.NumberU16, packetTypes.Characters },
 		}),
 		makePayload = makeCharactersPayload,
 		estimateRemoteBytes = estimateCharactersRemoteBytes,
@@ -313,9 +313,9 @@ local SCENARIOS = {
 	{
 		key = "enum_item",
 		label = "EnumItem",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.EnumItem",
-			args = { t.NumberU16, t.EnumItem },
+			arguments = { packetTypes.NumberU16, packetTypes.EnumItem },
 		}),
 		makePayload = makeEnumPayload,
 		estimateRemoteBytes = estimateEnumRemoteBytes,
@@ -323,9 +323,9 @@ local SCENARIOS = {
 	{
 		key = "any_mixed",
 		label = "Any mixed",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.AnyMixed",
-			args = { t.NumberU16, t.Any },
+			arguments = { packetTypes.NumberU16, packetTypes.Any },
 		}),
 		makePayload = makeAnyPayload,
 		estimateRemoteBytes = estimateAnyRemoteBytes,
@@ -333,10 +333,10 @@ local SCENARIOS = {
 	{
 		key = "unreliable_vector3_f32",
 		label = "Unreliable Vector3F32",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.UnreliableVector3F32",
 			unreliable = true,
-			args = { t.NumberU16, t.Vector3F32 },
+			arguments = { packetTypes.NumberU16, packetTypes.Vector3F32 },
 		}),
 		unreliable = true,
 		makePayload = makeVectorPayload,
@@ -345,7 +345,7 @@ local SCENARIOS = {
 	{
 		key = "raw_transform",
 		label = "Raw CFrame+Color+Bool",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.RawTransform",
 			raw = true,
 		}),
@@ -356,7 +356,7 @@ local SCENARIOS = {
 	{
 		key = "raw_unreliable_vector3",
 		label = "Raw Unreliable Vector3",
-		packet = Packet({
+		packet = packet({
 			name = "PacketBenchmark.RawUnreliableVector3",
 			raw = true,
 			unreliable = true,
@@ -368,16 +368,16 @@ local SCENARIOS = {
 	},
 }
 
-function Shared.getScenarios(options: any?): { any }
+function shared.getScenarios(options: any?): { any }
 	local scenarioSet = if type(options) == "table" then (options :: any).scenarioSet else nil
 
 	if scenarioSet == nil then
-		return SCENARIOS
+		return scenarioDefinitions
 	end
 
 	local scenarios = {}
 
-	for _, scenario in SCENARIOS do
+	for _, scenario in scenarioDefinitions do
 		if scenarioSet[scenario.key] == true or scenarioSet[scenario.label] == true then
 			table.insert(scenarios, scenario)
 		end
@@ -386,16 +386,16 @@ function Shared.getScenarios(options: any?): { any }
 	return scenarios
 end
 
-function Shared.measurePacketPayloadBytes(scenario, count: number?): number
+function shared.measurePacketPayloadBytes(scenario, count: number?): number
 	local totalBytes = 0
-	local messageCount = count or Shared.DEFAULT_OPTIONS.messageCount
+	local messageCount = count or shared.defaultOptions.messageCount
 
 	for index = 1, messageCount do
 		local payload = table.pack(scenario.makePayload(index))
 		if scenario.raw == true then
 			totalBytes += 1 + scenario.estimateRemoteBytes(index)
 		else
-			local serializedBuffer = scenario.packet:Serialize(table.unpack(payload, 1, payload.n))
+			local serializedBuffer = scenario.packet:serialize(table.unpack(payload, 1, payload.n))
 			totalBytes += 1 + buffer.len(serializedBuffer)
 		end
 	end
@@ -403,9 +403,9 @@ function Shared.measurePacketPayloadBytes(scenario, count: number?): number
 	return totalBytes
 end
 
-function Shared.estimateRemotePayloadBytes(scenario, count: number?): number
+function shared.estimateRemotePayloadBytes(scenario, count: number?): number
 	local totalBytes = 0
-	local messageCount = count or Shared.DEFAULT_OPTIONS.messageCount
+	local messageCount = count or shared.defaultOptions.messageCount
 
 	for index = 1, messageCount do
 		totalBytes += scenario.estimateRemoteBytes(index)
@@ -414,11 +414,11 @@ function Shared.estimateRemotePayloadBytes(scenario, count: number?): number
 	return totalBytes
 end
 
-function Shared.profilePacketCodec(scenario, count: number?)
-	local messageCount = count or Shared.DEFAULT_OPTIONS.codecProfileCount
+function shared.profilePacketCodec(scenario, count: number?)
+	local messageCount = count or shared.defaultOptions.codecProfileCount
 
 	if scenario.raw == true then
-		local remoteBytes = Shared.estimateRemotePayloadBytes(scenario, messageCount)
+		local remoteBytes = shared.estimateRemotePayloadBytes(scenario, messageCount)
 
 		return {
 			messageCount = messageCount,
@@ -450,7 +450,7 @@ function Shared.profilePacketCodec(scenario, count: number?)
 
 	for index = 1, messageCount do
 		local payload = payloads[index]
-		local serializedBuffer, instances = scenario.packet:Serialize(table.unpack(payload, 1, payload.n))
+		local serializedBuffer, instances = scenario.packet:serialize(table.unpack(payload, 1, payload.n))
 
 		serializedBuffers[index] = serializedBuffer
 		serializedInstances[index] = instances
@@ -461,11 +461,11 @@ function Shared.profilePacketCodec(scenario, count: number?)
 	local decodeStartedAt = os.clock()
 
 	for index = 1, messageCount do
-		scenario.packet:Deserialize(serializedBuffers[index], serializedInstances[index])
+		scenario.packet:deserialize(serializedBuffers[index], serializedInstances[index])
 	end
 
 	local decodeSeconds = os.clock() - decodeStartedAt
-	local remoteBytes = Shared.estimateRemotePayloadBytes(scenario, messageCount)
+	local remoteBytes = shared.estimateRemotePayloadBytes(scenario, messageCount)
 	local encodeMessagesPerSecond = if encodeSeconds > 0 then messageCount / encodeSeconds else 0
 	local decodeMessagesPerSecond = if decodeSeconds > 0 then messageCount / decodeSeconds else 0
 	local packetBytesPerMessage = packetBytes / messageCount
@@ -493,8 +493,8 @@ function Shared.profilePacketCodec(scenario, count: number?)
 	}
 end
 
-function Shared.getNetworkStressMessageCount(packetBytesPerMessage: number, options: any?): number
-	local resolvedOptions = Shared.resolveOptions(options)
+function shared.getNetworkStressMessageCount(packetBytesPerMessage: number, options: any?): number
+	local resolvedOptions = shared.resolveOptions(options)
 
 	if packetBytesPerMessage <= 0 then
 		return resolvedOptions.messageCount
@@ -506,4 +506,4 @@ function Shared.getNetworkStressMessageCount(packetBytesPerMessage: number, opti
 	return math.clamp(targetMessages, resolvedOptions.messageCount, resolvedOptions.networkStressMaxMessages)
 end
 
-return Shared
+return shared

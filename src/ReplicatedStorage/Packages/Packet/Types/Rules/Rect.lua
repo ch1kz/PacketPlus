@@ -2,21 +2,21 @@
 --!native
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 	local descriptor = ("Rect" :: any) :: Rect
 
 	local function readRect(): Rect
-		return Rect.new(context.ReadF32(), context.ReadF32(), context.ReadF32(), context.ReadF32())
+		return Rect.new(context.readF32(), context.readF32(), context.readF32(), context.readF32())
 	end
 
 	local function writeRect(value: Rect)
-		context.Allocate(16)
-		context.WriteF32(value.Min.X)
-		context.WriteF32(value.Min.Y)
-		context.WriteF32(value.Max.X)
-		context.WriteF32(value.Max.Y)
+		context.allocate(16)
+		context.writeF32(value.Min.X)
+		context.writeF32(value.Min.Y)
+		context.writeF32(value.Max.X)
+		context.writeF32(value.Max.Y)
 	end
 
-	registry.RegisterType("Rect", descriptor, readRect, writeRect)
-	registry.RegisterAnyAlias(20, "Rect", descriptor)
+	registry.registerType("Rect", descriptor, readRect, writeRect)
+	registry.registerAnyAlias(20, "Rect", descriptor)
 end

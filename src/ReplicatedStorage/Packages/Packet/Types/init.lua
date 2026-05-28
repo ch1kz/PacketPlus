@@ -1,12 +1,12 @@
 --!strict
 --!optimize 2
 
-local BufferContext = require(script.BufferContext)
-local Registry = require(script.Registry)
+local bufferContext = require(script.BufferContext)
+local registryModule = require(script.Registry)
 
-export type Cursor = BufferContext.Cursor
+export type Cursor = bufferContext.Cursor
 
-local registry = Registry.new(BufferContext)
+local registry = registryModule.new(bufferContext)
 local rulesFolder = script:WaitForChild("Rules")
 
 for _, module in pairs(rulesFolder:GetChildren()) do
@@ -16,16 +16,16 @@ for _, module in pairs(rulesFolder:GetChildren()) do
 end
 
 return table.freeze({
-	Import = BufferContext.Import,
-	Export = BufferContext.Export,
-	Truncate = BufferContext.Truncate,
-	Ended = BufferContext.Ended,
-	ArrayTypeMarker = registry.ArrayTypeMarker,
-	MapTypeMarker = registry.MapTypeMarker,
-	OptionalTypeMarker = registry.OptionalTypeMarker,
-	OrTypeMarker = registry.OrTypeMarker,
-	EnumTypeMarker = registry.EnumTypeMarker,
-	Types = registry.Types,
-	Reads = registry.Reads,
-	Writes = registry.Writes,
+	importCursor = bufferContext.importCursor,
+	exportCursor = bufferContext.exportCursor,
+	truncate = bufferContext.truncate,
+	ended = bufferContext.ended,
+	arrayTypeMarker = registry.arrayTypeMarker,
+	mapTypeMarker = registry.mapTypeMarker,
+	optionalTypeMarker = registry.optionalTypeMarker,
+	orTypeMarker = registry.orTypeMarker,
+	enumTypeMarker = registry.enumTypeMarker,
+	types = registry.types,
+	reads = registry.reads,
+	writes = registry.writes,
 })

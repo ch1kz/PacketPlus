@@ -2,7 +2,7 @@
 --!native
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 	local descriptor = ("EnumItem" :: any) :: EnumItem
 	local enumIndices = {}
 	local enums = require(script.Parent.Parent.Enums)
@@ -12,15 +12,15 @@ return function(registry)
 	end
 
 	local function readEnumItem(): EnumItem
-		return enums[context.ReadU8()]:FromValue(context.ReadU16())
+		return enums[context.readU8()]:FromValue(context.readU16())
 	end
 
 	local function writeEnumItem(value: EnumItem)
-		context.Allocate(3)
-		context.WriteU8(enumIndices[value.EnumType])
-		context.WriteU16(value.Value)
+		context.allocate(3)
+		context.writeU8(enumIndices[value.EnumType])
+		context.writeU16(value.Value)
 	end
 
-	registry.RegisterType("EnumItem", descriptor, readEnumItem, writeEnumItem)
-	registry.RegisterAnyAlias(27, "EnumItem", descriptor)
+	registry.registerType("EnumItem", descriptor, readEnumItem, writeEnumItem)
+	registry.registerAnyAlias(27, "EnumItem", descriptor)
 end

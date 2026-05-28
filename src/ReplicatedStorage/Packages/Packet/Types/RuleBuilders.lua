@@ -1,11 +1,11 @@
 --!strict
 --!native
 
-local RuleBuilders = {}
+local ruleBuilders = {}
 
-function RuleBuilders.fixed(name: string, descriptor: any, bytes: number, readMethod: string, writeMethod: string)
+function ruleBuilders.fixed(name: string, descriptor: any, bytes: number, readMethod: string, writeMethod: string)
 	return function(registry)
-		local context = registry.Context
+		local context = registry.context
 		local readRaw = context[readMethod]
 		local writeRaw = context[writeMethod]
 
@@ -14,17 +14,17 @@ function RuleBuilders.fixed(name: string, descriptor: any, bytes: number, readMe
 		end
 
 		local function writeValue(value: any)
-			context.Allocate(bytes)
+			context.allocate(bytes)
 			writeRaw(value)
 		end
 
-		registry.RegisterType(name, descriptor, readValue, writeValue)
+		registry.registerType(name, descriptor, readValue, writeValue)
 	end
 end
 
-function RuleBuilders.staticList(name: string, descriptor: any, values: { any })
+function ruleBuilders.staticList(name: string, descriptor: any, values: { any })
 	return function(registry)
-		local context = registry.Context
+		local context = registry.context
 		local indices = {}
 
 		for index, value in values do
@@ -32,16 +32,16 @@ function RuleBuilders.staticList(name: string, descriptor: any, values: { any })
 		end
 
 		local function readValue()
-			return values[context.ReadU8()]
+			return values[context.readU8()]
 		end
 
 		local function writeValue(value: any)
-			context.Allocate(1)
-			context.WriteU8(indices[value] or 0)
+			context.allocate(1)
+			context.writeU8(indices[value] or 0)
 		end
 
-		registry.RegisterType(name, descriptor, readValue, writeValue)
+		registry.registerType(name, descriptor, readValue, writeValue)
 	end
 end
 
-return table.freeze(RuleBuilders)
+return table.freeze(ruleBuilders)

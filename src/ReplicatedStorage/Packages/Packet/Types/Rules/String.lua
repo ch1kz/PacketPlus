@@ -2,21 +2,21 @@
 --!native
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 	local descriptor = ("String" :: any) :: string
 
 	local function readString(): string
-		return context.ReadString(context.ReadU8())
+		return context.readString(context.readU8())
 	end
 
 	local function writeString(value: string)
 		local length = #value
 
-		context.Allocate(1 + length)
-		context.WriteU8(length)
-		context.WriteString(value)
+		context.allocate(1 + length)
+		context.writeU8(length)
+		context.writeString(value)
 	end
 
-	registry.RegisterType("String", descriptor, readString, writeString)
-	registry.RegisterAnyAlias(11, "string", descriptor)
+	registry.registerType("String", descriptor, readString, writeString)
+	registry.registerAnyAlias(11, "string", descriptor)
 end

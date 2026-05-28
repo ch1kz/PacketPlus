@@ -1,38 +1,38 @@
 --!strict
 
 export type Task = {
-	Type: "Task",
-	Spawn: (self: Task, func: (...any) -> (), ...any) -> thread,
-	Defer: (self: Task, func: (...any) -> (), ...any) -> thread,
-	Delay: (self: Task, duration: number, func: (...any) -> (), ...any) -> thread,
+	type: "Task",
+	spawn: (self: Task, func: (...any) -> (), ...any) -> thread,
+	defer: (self: Task, func: (...any) -> (), ...any) -> thread,
+	delay: (self: Task, duration: number, func: (...any) -> (), ...any) -> thread,
 }
 
-local Task = {} :: Task
+local taskRunner = {} :: Task
 local threads = {} :: { thread }
 
-local function Call(func: (...any) -> (), ...)
+local function call(func: (...any) -> (), ...)
 	func(...)
 	table.insert(threads, coroutine.running())
 end
 
-local function Thread()
+local function threadLoop()
 	while true do
-		Call(coroutine.yield())
+		call(coroutine.yield())
 	end
 end
 
-Task.Type = "Task"
+taskRunner.type = "Task"
 
-function Task:Spawn(func, ...)
-	return task.spawn(table.remove(threads) or task.spawn(Thread), func, ...)
+function taskRunner:spawn(func, ...)
+	return task.spawn(table.remove(threads) or task.spawn(threadLoop), func, ...)
 end
 
-function Task:Defer(func, ...)
-	return task.defer(table.remove(threads) or task.spawn(Thread), func, ...)
+function taskRunner:defer(func, ...)
+	return task.defer(table.remove(threads) or task.spawn(threadLoop), func, ...)
 end
 
-function Task:Delay(duration, func, ...)
-	return task.delay(duration, table.remove(threads) or task.spawn(Thread), func, ...)
+function taskRunner:delay(duration, func, ...)
+	return task.delay(duration, table.remove(threads) or task.spawn(threadLoop), func, ...)
 end
 
-return Task
+return taskRunner

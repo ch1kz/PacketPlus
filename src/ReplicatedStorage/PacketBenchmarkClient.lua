@@ -1,12 +1,12 @@
 --!strict
 --!native
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
-local Stats = game:GetService("Stats")
-local Workspace = game:GetService("Workspace")
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local runService = game:GetService("RunService")
+local stats = game:GetService("Stats")
+local workspaceService = game:GetService("Workspace")
 
-local Shared = require(ReplicatedStorage:WaitForChild("PacketBenchmarkShared"))
+local shared = require(replicatedStorage:WaitForChild("PacketBenchmarkShared"))
 
 type Capture = {
 	phaseName: string,
@@ -34,8 +34,8 @@ type Capture = {
 	reported: boolean,
 }
 
-local Benchmark = {} :: any
-Benchmark.defaultOptions = Shared.DEFAULT_OPTIONS
+local benchmark = {} :: any
+benchmark.defaultOptions = shared.defaultOptions
 
 local initialized = false
 local activeCapture: Capture? = nil
@@ -150,7 +150,7 @@ local function markBenchmarkMessage(systemName: string, scenarioKey: string)
 	capture.receivedMessages += 1
 
 	if capture.receivedMessages >= capture.expectedMessages then
-		capture.logicalCompleteAt = math.max(Workspace:GetServerTimeNow(), capture.startAt)
+		capture.logicalCompleteAt = math.max(workspaceService:GetServerTimeNow(), capture.startAt)
 	end
 end
 
@@ -191,8 +191,8 @@ local function preparePhase(payload: any): boolean
 		receivedMessages = 0,
 		payloadKbits = payloadKbits,
 		startAt = startAt,
-		tailSeconds = if type(payload.tailSeconds) == "number" then payload.tailSeconds else Shared.DEFAULT_OPTIONS.trailingCaptureSeconds,
-		maxCaptureSeconds = if type(payload.maxCaptureSeconds) == "number" then payload.maxCaptureSeconds else Shared.DEFAULT_OPTIONS.phaseMaxCaptureSeconds,
+		tailSeconds = if type(payload.tailSeconds) == "number" then payload.tailSeconds else shared.defaultOptions.trailingCaptureSeconds,
+		maxCaptureSeconds = if type(payload.maxCaptureSeconds) == "number" then payload.maxCaptureSeconds else shared.defaultOptions.phaseMaxCaptureSeconds,
 		baselineSamples = {},
 		baselineKbps = 0,
 		previousSampleTime = nil,
@@ -217,8 +217,8 @@ local function onHeartbeat()
 		return
 	end
 
-	local now = Workspace:GetServerTimeNow()
-	local receiveKbps = Stats.DataReceiveKbps
+	local now = workspaceService:GetServerTimeNow()
+	local receiveKbps = stats.DataReceiveKbps
 
 	if now < capture.startAt then
 		table.insert(capture.baselineSamples, receiveKbps)
@@ -262,25 +262,25 @@ local function initialize()
 		return
 	end
 
-	if not RunService:IsClient() then
+	if not runService:IsClient() then
 		error("PacketBenchmarkClient can only run on the client", 2)
 	end
 
 	initialized = true
 
-	local remotesFolder = ReplicatedStorage:WaitForChild(Shared.REMOTE_FOLDER_NAME)
-	preparePhaseRemote = remotesFolder:WaitForChild(Shared.PREPARE_FUNCTION_NAME) :: RemoteFunction
-	submitResultRemote = remotesFolder:WaitForChild(Shared.RESULT_EVENT_NAME) :: RemoteEvent
-	remoteEventBaseline = remotesFolder:WaitForChild(Shared.REMOTE_EVENT_NAME) :: RemoteEvent
-	unreliableRemoteEventBaseline = remotesFolder:WaitForChild(Shared.UNRELIABLE_REMOTE_EVENT_NAME)
-	startBenchmarkRemote = remotesFolder:WaitForChild(Shared.START_FUNCTION_NAME) :: RemoteFunction
+	local remotesFolder = replicatedStorage:WaitForChild(shared.remoteFolderName)
+	preparePhaseRemote = remotesFolder:WaitForChild(shared.prepareFunctionName) :: RemoteFunction
+	submitResultRemote = remotesFolder:WaitForChild(shared.resultEventName) :: RemoteEvent
+	remoteEventBaseline = remotesFolder:WaitForChild(shared.remoteEventName) :: RemoteEvent
+	unreliableRemoteEventBaseline = remotesFolder:WaitForChild(shared.unreliableRemoteEventName)
+	startBenchmarkRemote = remotesFolder:WaitForChild(shared.startFunctionName) :: RemoteFunction
 
 	preparePhaseRemote.OnClientInvoke = preparePhase
 
-	for _, scenario in Shared.getScenarios() do
+	for _, scenario in shared.getScenarios() do
 		local scenarioKey = scenario.key
 
-		scenario.packet.OnClientEvent:Connect(function(_messageIndex)
+		scenario.packet.onClientEvent:connect(function(_messageIndex)
 			markBenchmarkMessage("Packet", scenarioKey)
 		end)
 	end
@@ -301,11 +301,11 @@ local function initialize()
 		markBenchmarkMessage("UnreliableRemoteEvent", scenarioKey)
 	end)
 
-	RunService.Heartbeat:Connect(onHeartbeat)
+	runService.Heartbeat:Connect(onHeartbeat)
 	print("[PacketBenchmark] Client module initialized")
 end
 
-function Benchmark.run(options: any?): (boolean, string?)
+function benchmark.run(options: any?): (boolean, string?)
 	initialize()
 
 	local ok, message = startBenchmarkRemote:InvokeServer(options or {})
@@ -319,12 +319,12 @@ function Benchmark.run(options: any?): (boolean, string?)
 	return ok, message
 end
 
-function Benchmark.resolveOptions(options: any?): { [string]: any }
-	return Shared.resolveOptions(options)
+function benchmark.resolveOptions(options: any?): { [string]: any }
+	return shared.resolveOptions(options)
 end
 
-function Benchmark.getScenarios(options: any?): { any }
-	return Shared.getScenarios(Shared.resolveOptions(options))
+function benchmark.getScenarios(options: any?): { any }
+	return shared.getScenarios(shared.resolveOptions(options))
 end
 
-return Benchmark
+return benchmark

@@ -2,34 +2,34 @@
 --!native
 
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 
-	local function readBooleanNumber(): { Boolean: boolean, Number: number }
-		local activeBuffer = context.GetBuffer()
-		local bitOffset = context.GetBitOffset()
+	local function readBooleanNumber(): { booleanValue: boolean, numberValue: number }
+		local activeBuffer = context.getBuffer()
+		local bitOffset = context.getBitOffset()
 
-		context.AdvanceBytes(1)
+		context.advanceBytes(1)
 
 		return {
-			Boolean = buffer.readbits(activeBuffer, bitOffset, 1) == 1,
-			Number = buffer.readbits(activeBuffer, bitOffset + 1, 7),
+			booleanValue = buffer.readbits(activeBuffer, bitOffset, 1) == 1,
+			numberValue = buffer.readbits(activeBuffer, bitOffset + 1, 7),
 		}
 	end
 
-	local function writeBooleanNumber(value: { Boolean: boolean, Number: number })
-		context.Allocate(1)
+	local function writeBooleanNumber(value: { booleanValue: boolean, numberValue: number })
+		context.allocate(1)
 
-		local activeBuffer = context.GetBuffer()
-		local bitOffset = context.GetBitOffset()
+		local activeBuffer = context.getBuffer()
+		local bitOffset = context.getBitOffset()
 
-		context.AdvanceBytes(1)
-		buffer.writebits(activeBuffer, bitOffset, 1, if value.Boolean then 1 else 0)
-		buffer.writebits(activeBuffer, bitOffset + 1, 7, value.Number)
+		context.advanceBytes(1)
+		buffer.writebits(activeBuffer, bitOffset, 1, if value.booleanValue then 1 else 0)
+		buffer.writebits(activeBuffer, bitOffset + 1, 7, value.numberValue)
 	end
 
-	registry.RegisterType(
+	registry.registerType(
 		"BooleanNumber",
-		("BooleanNumber" :: any) :: { Boolean: boolean, Number: number },
+		("BooleanNumber" :: any) :: { booleanValue: boolean, numberValue: number },
 		readBooleanNumber,
 		writeBooleanNumber
 	)

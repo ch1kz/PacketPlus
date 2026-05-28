@@ -1,23 +1,23 @@
 --!strict
 --!native
 
-local Types = require(script.Parent.Types)
+local types = require(script.Parent.Types)
 
-local reads = Types.Reads
-local writes = Types.Writes
-local packetTypes = Types.Types
-local arrayTypeMarker = Types.ArrayTypeMarker
-local mapTypeMarker = Types.MapTypeMarker
-local optionalTypeMarker = Types.OptionalTypeMarker
-local orTypeMarker = Types.OrTypeMarker
-local enumTypeMarker = Types.EnumTypeMarker
+local reads = types.reads
+local writes = types.writes
+local packetTypes = types.types
+local arrayTypeMarker = types.arrayTypeMarker
+local mapTypeMarker = types.mapTypeMarker
+local optionalTypeMarker = types.optionalTypeMarker
+local orTypeMarker = types.orTypeMarker
+local enumTypeMarker = types.enumTypeMarker
 
-local ReadU8 = reads.NumberU8
-local WriteU8 = writes.NumberU8
-local ReadU16 = reads.NumberU16
-local WriteU16 = writes.NumberU16
+local readU8 = reads.NumberU8
+local writeU8 = writes.NumberU8
+local readU16 = reads.NumberU16
+local writeU16 = writes.NumberU16
 
-local ParameterBuilder = {}
+local parameterBuilder = {}
 
 local descriptorValueTypes = {
 	[packetTypes.Nil] = "nil",
@@ -73,11 +73,11 @@ local descriptorValueTypes = {
 local function descriptorMatches(parameter: any, value: any): boolean
 	if type(parameter) == "table" then
 		if rawget(parameter, optionalTypeMarker) == true then
-			return value == nil or descriptorMatches(rawget(parameter, "Value"), value)
+			return value == nil or descriptorMatches(rawget(parameter, "value"), value)
 		end
 
 		if rawget(parameter, orTypeMarker) == true then
-			local valueTypes = rawget(parameter, "Types")
+			local valueTypes = rawget(parameter, "types")
 
 			for index = 1, valueTypes.n do
 				if descriptorMatches(valueTypes[index], value) then
@@ -89,7 +89,7 @@ local function descriptorMatches(parameter: any, value: any): boolean
 		end
 
 		if rawget(parameter, enumTypeMarker) == true then
-			return typeof(value) == "EnumItem" and value.EnumType == rawget(parameter, "Enum")
+			return typeof(value) == "EnumItem" and value.EnumType == rawget(parameter, "enum")
 		end
 
 		return typeof(value) == "table"
@@ -104,9 +104,9 @@ local function descriptorMatches(parameter: any, value: any): boolean
 	return valueType ~= nil and typeof(value) == valueType
 end
 
-function ParameterBuilder.parameterToFunctions(parameter: any): (() -> any, (any) -> ())
+function parameterBuilder.parameterToFunctions(parameter: any): (() -> any, (any) -> ())
 	if type(parameter) == "table" then
-		return ParameterBuilder.tableToFunctions(parameter)
+		return parameterBuilder.tableToFunctions(parameter)
 	end
 
 	local readFunction = reads[parameter]
@@ -119,24 +119,24 @@ function ParameterBuilder.parameterToFunctions(parameter: any): (() -> any, (any
 	return readFunction, writeFunction
 end
 
-function ParameterBuilder.parametersToFunctions(parameters: { any }): ({ () -> any }, { (any) -> () })
+function parameterBuilder.parametersToFunctions(parameters: { any }): ({ () -> any }, { (any) -> () })
 	local readFunctions = table.create(#parameters)
 	local writeFunctions = table.create(#parameters)
 
 	for index, parameter in ipairs(parameters) do
-		readFunctions[index], writeFunctions[index] = ParameterBuilder.parameterToFunctions(parameter)
+		readFunctions[index], writeFunctions[index] = parameterBuilder.parameterToFunctions(parameter)
 	end
 
 	return readFunctions, writeFunctions
 end
 
-function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (any) -> ())
+function parameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (any) -> ())
 	if rawget(parameters, optionalTypeMarker) == true then
-		local valueType = rawget(parameters, "Value")
-		local readValue, writeValue = ParameterBuilder.parameterToFunctions(valueType)
+		local valueType = rawget(parameters, "value")
+		local readValue, writeValue = parameterBuilder.parameterToFunctions(valueType)
 
 		local function readOptional()
-			if ReadU8() == 0 then
+			if readU8() == 0 then
 				return nil
 			end
 
@@ -145,11 +145,11 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 
 		local function writeOptional(value: any)
 			if value == nil then
-				WriteU8(0)
+				writeU8(0)
 				return
 			end
 
-			WriteU8(1)
+			writeU8(1)
 			writeValue(value)
 		end
 
@@ -157,20 +157,20 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 	end
 
 	if rawget(parameters, orTypeMarker) == true then
-		local valueTypes = rawget(parameters, "Types")
+		local valueTypes = rawget(parameters, "types")
 		local readFunctions = table.create(valueTypes.n)
 		local writeFunctions = table.create(valueTypes.n)
 
 		for index = 1, valueTypes.n do
-			readFunctions[index], writeFunctions[index] = ParameterBuilder.parameterToFunctions(valueTypes[index])
+			readFunctions[index], writeFunctions[index] = parameterBuilder.parameterToFunctions(valueTypes[index])
 		end
 
 		local function readOr()
-			local index = ReadU8()
+			local index = readU8()
 			local readFunction = readFunctions[index]
 
 			if readFunction == nil then
-				error("Packet.Or received unknown variant index: " .. tostring(index), 2)
+				error("packet.oneOf received unknown variant index: " .. tostring(index), 2)
 			end
 
 			return readFunction()
@@ -179,47 +179,47 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 		local function writeOr(value: any)
 			for index = 1, valueTypes.n do
 				if descriptorMatches(valueTypes[index], value) then
-					WriteU8(index)
+					writeU8(index)
 					writeFunctions[index](value)
 					return
 				end
 			end
 
-			error("Packet.Or could not match value type: " .. typeof(value), 2)
+			error("packet.oneOf could not match value type: " .. typeof(value), 2)
 		end
 
 		return readOr, writeOr
 	end
 
 	if rawget(parameters, enumTypeMarker) == true then
-		local enumType = rawget(parameters, "Enum")
+		local enumType = rawget(parameters, "enum")
 
 		local function readEnum()
-			return enumType:FromValue(ReadU16())
+			return enumType:FromValue(readU16())
 		end
 
 		local function writeEnum(value: EnumItem)
 			if typeof(value) ~= "EnumItem" or value.EnumType ~= enumType then
-				error("Packet.Enum expected " .. tostring(enumType), 2)
+				error("packet.enum expected " .. tostring(enumType), 2)
 			end
 
-			WriteU16(value.Value)
+			writeU16(value.Value)
 		end
 
 		return readEnum, writeEnum
 	end
 
 	if rawget(parameters, arrayTypeMarker) == true then
-		local valueType = rawget(parameters, "Value")
+		local valueType = rawget(parameters, "value")
 
 		if valueType == nil then
-			error("Packet.Array descriptor must contain a value type", 2)
+			error("packet.array descriptor must contain a value type", 2)
 		end
 
-		local readFunction, writeFunction = ParameterBuilder.parameterToFunctions(valueType)
+		local readFunction, writeFunction = parameterBuilder.parameterToFunctions(valueType)
 
 		local function readArray()
-			local length = ReadU16()
+			local length = readU16()
 			local values = table.create(length)
 
 			for index = 1, length do
@@ -230,7 +230,7 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 		end
 
 		local function writeArray(values: { any })
-			WriteU16(#values)
+			writeU16(#values)
 
 			for _, value in values do
 				writeFunction(value)
@@ -241,18 +241,18 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 	end
 
 	if rawget(parameters, mapTypeMarker) == true then
-		local keyType = rawget(parameters, "Key")
-		local valueType = rawget(parameters, "Value")
+		local keyType = rawget(parameters, "key")
+		local valueType = rawget(parameters, "value")
 
 		if keyType == nil or valueType == nil then
-			error("Packet.Map descriptor must contain key and value types", 2)
+			error("packet.map descriptor must contain key and value types", 2)
 		end
 
-		local readKey, writeKey = ParameterBuilder.parameterToFunctions(keyType)
-		local readValue, writeValue = ParameterBuilder.parameterToFunctions(valueType)
+		local readKey, writeKey = parameterBuilder.parameterToFunctions(keyType)
+		local readValue, writeValue = parameterBuilder.parameterToFunctions(valueType)
 
 		local function readMap()
-			local length = ReadU16()
+			local length = readU16()
 			local values = {}
 
 			for _ = 1, length do
@@ -269,7 +269,7 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 				length += 1
 			end
 
-			WriteU16(length)
+			writeU16(length)
 
 			for key, value in values do
 				writeKey(key)
@@ -282,10 +282,10 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 
 	if #parameters == 1 then
 		local parameter = parameters[1]
-		local readFunction, writeFunction = ParameterBuilder.parameterToFunctions(parameter)
+		local readFunction, writeFunction = parameterBuilder.parameterToFunctions(parameter)
 
 		local function readArray()
-			local length = ReadU16()
+			local length = readU16()
 			local values = table.create(length)
 
 			for index = 1, length do
@@ -296,7 +296,7 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 		end
 
 		local function writeArray(values: { any })
-			WriteU16(#values)
+			writeU16(#values)
 
 			for _, value in values do
 				writeFunction(value)
@@ -319,7 +319,7 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 
 	for index, key in keys do
 		local parameter = parameters[key]
-		readFunctions[index], writeFunctions[index] = ParameterBuilder.parameterToFunctions(parameter)
+		readFunctions[index], writeFunctions[index] = parameterBuilder.parameterToFunctions(parameter)
 	end
 
 	local function readStruct()
@@ -341,7 +341,7 @@ function ParameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 	return readStruct, writeStruct
 end
 
-function ParameterBuilder.readParameters(readFunctions: { () -> any }): ...any
+function parameterBuilder.readParameters(readFunctions: { () -> any }): ...any
 	local values = table.create(#readFunctions)
 
 	for index, readFunction in readFunctions do
@@ -351,10 +351,10 @@ function ParameterBuilder.readParameters(readFunctions: { () -> any }): ...any
 	return table.unpack(values, 1, #readFunctions)
 end
 
-function ParameterBuilder.writeParameters(writeFunctions: { (any) -> () }, values: { any })
+function parameterBuilder.writeParameters(writeFunctions: { (any) -> () }, values: { any })
 	for index, writeFunction in writeFunctions do
 		writeFunction(values[index])
 	end
 end
 
-return table.freeze(ParameterBuilder)
+return table.freeze(parameterBuilder)

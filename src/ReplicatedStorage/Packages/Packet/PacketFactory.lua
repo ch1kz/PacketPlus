@@ -1,11 +1,11 @@
 --!strict
 
-local Packet = require(script.Parent.Packet)
-local PacketRegistry = require(script.Parent.PacketRegistry)
-local ParameterBuilder = require(script.Parent.ParameterBuilder)
-local Runtime = require(script.Parent.Runtime)
-local Signal = require(script.Parent.Signal)
-local Types = require(script.Parent.Types)
+local packetModule = require(script.Parent.Packet)
+local packetRegistry = require(script.Parent.PacketRegistry)
+local parameterBuilder = require(script.Parent.ParameterBuilder)
+local runtime = require(script.Parent.Runtime)
+local signal = require(script.Parent.Signal)
+local types = require(script.Parent.Types)
 
 export type PacketConfig = {
 	name: string,
@@ -13,19 +13,28 @@ export type PacketConfig = {
 	unreliable: boolean?,
 	rateLimit: number?,
 	debug: boolean?,
-	arg: any?,
-	args: any?,
+	arguments: any?,
 	response: any?,
 }
 
-local PacketFactory = {}
+local packetFactory = {}
 
 local descriptorMarkers = {
-	Types.ArrayTypeMarker,
-	Types.MapTypeMarker,
-	Types.OptionalTypeMarker,
-	Types.OrTypeMarker,
-	Types.EnumTypeMarker,
+	types.arrayTypeMarker,
+	types.mapTypeMarker,
+	types.optionalTypeMarker,
+	types.orTypeMarker,
+	types.enumTypeMarker,
+}
+
+local allowedConfigKeys = {
+	name = true,
+	raw = true,
+	unreliable = true,
+	rateLimit = true,
+	debug = true,
+	arguments = true,
+	response = true,
 }
 
 local function create<A..., B...>(
@@ -35,50 +44,50 @@ local function create<A..., B...>(
 	rateLimit: number?,
 	debug: boolean,
 	parameters: { any }
-): Packet.Packet<A..., B...>
-	local packet = PacketRegistry.get(name) :: Packet.Packet<A..., B...>?
+): packetModule.Packet<A..., B...>
+	local packet = packetRegistry.get(name) :: packetModule.Packet<A..., B...>?
 
 	if packet ~= nil then
-		if packet.IsRaw ~= isRaw or packet.IsUnreliable ~= isUnreliable or packet.RateLimit ~= rateLimit then
+		if packet.isRaw ~= isRaw or packet.isUnreliable ~= isUnreliable or packet.rateLimit ~= rateLimit then
 			error("Packet '" .. name .. "' was already created with a different serialization mode", 3)
 		end
 
 		if debug then
-			packet.Debug = true
+			packet.debug = true
 		end
 
 		return packet
 	end
 
-	packet = Packet.new(name)
-	packet.IsRaw = isRaw
-	packet.IsUnreliable = isUnreliable
-	packet.RateLimit = rateLimit
-	packet.Debug = debug
+	packet = packetModule.new(name)
+	packet.isRaw = isRaw
+	packet.isUnreliable = isUnreliable
+	packet.rateLimit = rateLimit
+	packet.debug = debug
 
-	if packet.IsRaw and parameters.n > 0 then
+	if packet.isRaw and parameters.n > 0 then
 		error("Raw packets do not accept serialized parameters", 3)
 	end
 
-	local attributesRemote = Runtime.getAttributesRemote(packet.IsRaw, packet.IsUnreliable)
+	local attributesRemote = runtime.getAttributesRemote(packet.isRaw, packet.isUnreliable)
 
-	if Runtime.isServer() then
-		PacketRegistry.assignServerId(name, packet, attributesRemote)
-		packet.OnServerEvent = Signal() :: Signal.Signal<(Player, A...)>
+	if runtime.isServer() then
+		packetRegistry.assignServerId(name, packet, attributesRemote)
+		packet.onServerEvent = signal() :: signal.Signal<(Player, A...)>
 	else
 		local packetId = attributesRemote:GetAttribute(name)
-		PacketRegistry.replacePacketId(packet, if type(packetId) == "number" then packetId else nil)
-		packet.OnClientEvent = Signal() :: Signal.Signal<A...>
+		packetRegistry.replacePacketId(packet, if type(packetId) == "number" then packetId else nil)
+		packet.onClientEvent = signal() :: signal.Signal<A...>
 	end
 
-	if packet.IsRaw then
-		packet.Reads = {}
-		packet.Writes = {}
+	if packet.isRaw then
+		packet.reads = {}
+		packet.writes = {}
 	else
-		packet.Reads, packet.Writes = ParameterBuilder.parametersToFunctions(parameters)
+		packet.reads, packet.writes = parameterBuilder.parametersToFunctions(parameters)
 	end
 
-	PacketRegistry.set(packet.Name, packet)
+	packetRegistry.set(packet.name, packet)
 
 	return packet
 end
@@ -137,7 +146,21 @@ local function packResponseDescriptorList(value: any): { any }?
 	return packDescriptorList(value)
 end
 
+local function validateConfig(config: PacketConfig)
+	for key in (config :: any) do
+		if key == "arg" or key == "args" then
+			error("Packet config uses 'arguments' now; replace '" .. key .. "' with 'arguments'", 3)
+		end
+
+		if allowedConfigKeys[key] ~= true then
+			error("Unknown packet config field '" .. tostring(key) .. "'", 3)
+		end
+	end
+end
+
 local function readConfig(config: PacketConfig): (string, boolean, boolean, number?, boolean, { any }, { any }?)
+	validateConfig(config)
+
 	if type(config.name) ~= "string" then
 		error("Packet config requires a string name", 3)
 	end
@@ -146,12 +169,6 @@ local function readConfig(config: PacketConfig): (string, boolean, boolean, numb
 	local unreliable = config.unreliable == true
 	local rateLimit = config.rateLimit
 	local debug = config.debug == true
-	local hasArg = config.arg ~= nil
-	local hasArgs = config.args ~= nil
-
-	if hasArg and hasArgs then
-		error("Packet config cannot use both arg and args", 3)
-	end
 
 	if rateLimit ~= nil then
 		if type(rateLimit) ~= "number" or rateLimit <= 0 or rateLimit ~= rateLimit then
@@ -161,7 +178,7 @@ local function readConfig(config: PacketConfig): (string, boolean, boolean, numb
 		rateLimit = math.floor(rateLimit)
 	end
 
-	local parameters = if hasArg then table.pack(config.arg) else packDescriptorList(config.args)
+	local parameters = packDescriptorList(config.arguments)
 	local responseParameters = packResponseDescriptorList(config.response)
 
 	if raw and responseParameters ~= nil and responseParameters.n > 0 then
@@ -171,19 +188,19 @@ local function readConfig(config: PacketConfig): (string, boolean, boolean, numb
 	return config.name, raw, unreliable, rateLimit, debug, parameters, responseParameters
 end
 
-function PacketFactory.constructor<A..., B...>(_: any, config: PacketConfig, ...: any): Packet.Packet<A..., B...>
+function packetFactory.constructor<A..., B...>(_: any, config: PacketConfig, ...: any): packetModule.Packet<A..., B...>
 	if select("#", ...) > 0 or type(config) ~= "table" then
-		error("Packet must be created with a config table: Packet({ name = \"Name\", args = { ... } })", 2)
+		error("Packet must be created with a config table: packet({ name = \"name\", arguments = { ... } })", 2)
 	end
 
 	local name, raw, unreliable, rateLimit, debug, parameters, responseParameters = readConfig(config)
 	local packet = create(name, raw, unreliable, rateLimit, debug, parameters)
 
 	if responseParameters ~= nil then
-		Packet.setResponse(packet, table.unpack(responseParameters, 1, responseParameters.n))
+		packetModule.setResponse(packet, table.unpack(responseParameters, 1, responseParameters.n))
 	end
 
 	return packet
 end
 
-return table.freeze(PacketFactory)
+return table.freeze(packetFactory)

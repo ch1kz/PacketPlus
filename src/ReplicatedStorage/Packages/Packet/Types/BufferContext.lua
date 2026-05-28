@@ -3,56 +3,56 @@
 --!optimize 2
 
 export type Cursor = {
-	Buffer: buffer,
-	BufferLength: number,
-	BufferOffset: number,
-	Instances: { Instance },
-	InstancesOffset: number,
-	AnyValues: { any },
-	AnyValuesOffset: number,
+	buffer: buffer,
+	bufferLength: number,
+	bufferOffset: number,
+	instances: { Instance },
+	instancesOffset: number,
+	anyValues: { any },
+	anyValuesOffset: number,
 }
 
 export type Context = {
-	Import: (cursor: Cursor) -> (),
-	Export: () -> Cursor,
-	Truncate: () -> (buffer, { Instance }?),
-	Ended: () -> boolean,
-	Allocate: (bytes: number) -> (),
-	GetBuffer: () -> buffer,
-	GetBitOffset: () -> number,
-	AdvanceBytes: (bytes: number) -> (),
-	ReadAnyValue: () -> any,
-	WriteAnyValue: (value: any) -> (),
-	ReadS8: () -> number,
-	WriteS8: (value: number) -> (),
-	ReadS16: () -> number,
-	WriteS16: (value: number) -> (),
-	ReadS24: () -> number,
-	WriteS24: (value: number) -> (),
-	ReadS32: () -> number,
-	WriteS32: (value: number) -> (),
-	ReadU8: () -> number,
-	WriteU8: (value: number) -> (),
-	ReadU16: () -> number,
-	WriteU16: (value: number) -> (),
-	ReadU24: () -> number,
-	WriteU24: (value: number) -> (),
-	ReadU32: () -> number,
-	WriteU32: (value: number) -> (),
-	ReadF16: () -> number,
-	WriteF16: (value: number) -> (),
-	ReadF24: () -> number,
-	WriteF24: (value: number) -> (),
-	ReadF32: () -> number,
-	WriteF32: (value: number) -> (),
-	ReadF64: () -> number,
-	WriteF64: (value: number) -> (),
-	ReadString: (length: number) -> string,
-	WriteString: (value: string) -> (),
-	ReadBuffer: (length: number) -> buffer,
-	WriteBuffer: (value: buffer) -> (),
-	ReadInstance: () -> Instance,
-	WriteInstance: (value: Instance) -> (),
+	importCursor: (cursor: Cursor) -> (),
+	exportCursor: () -> Cursor,
+	truncate: () -> (buffer, { Instance }?),
+	ended: () -> boolean,
+	allocate: (bytes: number) -> (),
+	getBuffer: () -> buffer,
+	getBitOffset: () -> number,
+	advanceBytes: (bytes: number) -> (),
+	readAnyValue: () -> any,
+	writeAnyValue: (value: any) -> (),
+	readS8: () -> number,
+	writeS8: (value: number) -> (),
+	readS16: () -> number,
+	writeS16: (value: number) -> (),
+	readS24: () -> number,
+	writeS24: (value: number) -> (),
+	readS32: () -> number,
+	writeS32: (value: number) -> (),
+	readU8: () -> number,
+	writeU8: (value: number) -> (),
+	readU16: () -> number,
+	writeU16: (value: number) -> (),
+	readU24: () -> number,
+	writeU24: (value: number) -> (),
+	readU32: () -> number,
+	writeU32: (value: number) -> (),
+	readF16: () -> number,
+	writeF16: (value: number) -> (),
+	readF24: () -> number,
+	writeF24: (value: number) -> (),
+	readF32: () -> number,
+	writeF32: (value: number) -> (),
+	readF64: () -> number,
+	writeF64: (value: number) -> (),
+	readString: (length: number) -> string,
+	writeString: (value: string) -> (),
+	readBuffer: (length: number) -> buffer,
+	writeBuffer: (value: buffer) -> (),
+	readInstance: () -> Instance,
+	writeInstance: (value: Instance) -> (),
 }
 
 local activeCursor: Cursor
@@ -64,7 +64,7 @@ local instancesOffset: number
 local anyValues: { any }
 local anyValuesOffset: number
 
-local function Allocate(bytes: number)
+local function allocate(bytes: number)
 	local targetLength = bufferOffset + bytes
 
 	if bufferLength >= targetLength then
@@ -78,176 +78,176 @@ local function Allocate(bytes: number)
 	local newBuffer = buffer.create(bufferLength)
 	buffer.copy(newBuffer, 0, activeBuffer, 0, bufferOffset)
 
-	activeCursor.Buffer = newBuffer
+	activeCursor.buffer = newBuffer
 	activeBuffer = newBuffer
 end
 
-local function GetBuffer(): buffer
+local function getBuffer(): buffer
 	return activeBuffer
 end
 
-local function GetBitOffset(): number
+local function getBitOffset(): number
 	return bufferOffset * 8
 end
 
-local function AdvanceBytes(bytes: number)
+local function advanceBytes(bytes: number)
 	bufferOffset += bytes
 end
 
-local function ReadS8(): number
+local function readS8(): number
 	local value = buffer.readi8(activeBuffer, bufferOffset)
 	bufferOffset += 1
 	return value
 end
 
-local function WriteS8(value: number)
+local function writeS8(value: number)
 	buffer.writei8(activeBuffer, bufferOffset, value)
 	bufferOffset += 1
 end
 
-local function ReadS16(): number
+local function readS16(): number
 	local value = buffer.readi16(activeBuffer, bufferOffset)
 	bufferOffset += 2
 	return value
 end
 
-local function WriteS16(value: number)
+local function writeS16(value: number)
 	buffer.writei16(activeBuffer, bufferOffset, value)
 	bufferOffset += 2
 end
 
-local function ReadS24(): number
+local function readS24(): number
 	local value = buffer.readbits(activeBuffer, bufferOffset * 8, 24) - 8388608
 	bufferOffset += 3
 	return value
 end
 
-local function WriteS24(value: number)
+local function writeS24(value: number)
 	buffer.writebits(activeBuffer, bufferOffset * 8, 24, value + 8388608)
 	bufferOffset += 3
 end
 
-local function ReadS32(): number
+local function readS32(): number
 	local value = buffer.readi32(activeBuffer, bufferOffset)
 	bufferOffset += 4
 	return value
 end
 
-local function WriteS32(value: number)
+local function writeS32(value: number)
 	buffer.writei32(activeBuffer, bufferOffset, value)
 	bufferOffset += 4
 end
 
-local function ReadU8(): number
+local function readU8(): number
 	local value = buffer.readu8(activeBuffer, bufferOffset)
 	bufferOffset += 1
 	return value
 end
 
-local function WriteU8(value: number)
+local function writeU8(value: number)
 	buffer.writeu8(activeBuffer, bufferOffset, value)
 	bufferOffset += 1
 end
 
-local function ReadU16(): number
+local function readU16(): number
 	local value = buffer.readu16(activeBuffer, bufferOffset)
 	bufferOffset += 2
 	return value
 end
 
-local function WriteU16(value: number)
+local function writeU16(value: number)
 	buffer.writeu16(activeBuffer, bufferOffset, value)
 	bufferOffset += 2
 end
 
-local function ReadU24(): number
+local function readU24(): number
 	local value = buffer.readbits(activeBuffer, bufferOffset * 8, 24)
 	bufferOffset += 3
 	return value
 end
 
-local function WriteU24(value: number)
+local function writeU24(value: number)
 	buffer.writebits(activeBuffer, bufferOffset * 8, 24, value)
 	bufferOffset += 3
 end
 
-local function ReadU32(): number
+local function readU32(): number
 	local value = buffer.readu32(activeBuffer, bufferOffset)
 	bufferOffset += 4
 	return value
 end
 
-local function WriteU32(value: number)
+local function writeU32(value: number)
 	buffer.writeu32(activeBuffer, bufferOffset, value)
 	bufferOffset += 4
 end
 
-local function ReadF32(): number
+local function readF32(): number
 	local value = buffer.readf32(activeBuffer, bufferOffset)
 	bufferOffset += 4
 	return value
 end
 
-local function WriteF32(value: number)
+local function writeF32(value: number)
 	buffer.writef32(activeBuffer, bufferOffset, value)
 	bufferOffset += 4
 end
 
-local function ReadF64(): number
+local function readF64(): number
 	local value = buffer.readf64(activeBuffer, bufferOffset)
 	bufferOffset += 8
 	return value
 end
 
-local function WriteF64(value: number)
+local function writeF64(value: number)
 	buffer.writef64(activeBuffer, bufferOffset, value)
 	bufferOffset += 8
 end
 
-local function ReadString(length: number): string
+local function readString(length: number): string
 	local value = buffer.readstring(activeBuffer, bufferOffset, length)
 	bufferOffset += length
 	return value
 end
 
-local function WriteString(value: string)
+local function writeString(value: string)
 	buffer.writestring(activeBuffer, bufferOffset, value)
 	bufferOffset += #value
 end
 
-local function ReadBuffer(length: number): buffer
+local function readBuffer(length: number): buffer
 	local value = buffer.create(length)
 	buffer.copy(value, 0, activeBuffer, bufferOffset, length)
 	bufferOffset += length
 	return value
 end
 
-local function WriteBuffer(value: buffer)
+local function writeBuffer(value: buffer)
 	buffer.copy(activeBuffer, bufferOffset, value)
 	bufferOffset += buffer.len(value)
 end
 
-local function ReadInstance(): Instance
+local function readInstance(): Instance
 	instancesOffset += 1
 	return instances[instancesOffset]
 end
 
-local function WriteInstance(value: Instance)
+local function writeInstance(value: Instance)
 	instancesOffset += 1
 	instances[instancesOffset] = value
 end
 
-local function ReadAnyValue(): any
+local function readAnyValue(): any
 	anyValuesOffset += 1
 	return anyValues[anyValuesOffset]
 end
 
-local function WriteAnyValue(value: any)
+local function writeAnyValue(value: any)
 	anyValuesOffset += 1
 	anyValues[anyValuesOffset] = value
 end
 
-local function ReadF16(): number
+local function readF16(): number
 	local bitOffset = bufferOffset * 8
 	bufferOffset += 2
 
@@ -271,7 +271,7 @@ local function ReadF16(): number
 	return if sign == 0 then value else -value
 end
 
-local function WriteF16(value: number)
+local function writeF16(value: number)
 	local bitOffset = bufferOffset * 8
 	bufferOffset += 2
 
@@ -297,7 +297,7 @@ local function WriteF16(value: number)
 	end
 end
 
-local function ReadF24(): number
+local function readF24(): number
 	local bitOffset = bufferOffset * 8
 	bufferOffset += 3
 
@@ -321,7 +321,7 @@ local function ReadF24(): number
 	return if sign == 0 then value else -value
 end
 
-local function WriteF24(value: number)
+local function writeF24(value: number)
 	local bitOffset = bufferOffset * 8
 	bufferOffset += 3
 
@@ -347,28 +347,28 @@ local function WriteF24(value: number)
 	end
 end
 
-local function Import(cursor: Cursor)
+local function importCursor(cursor: Cursor)
 	activeCursor = cursor
-	activeBuffer = cursor.Buffer
-	bufferLength = cursor.BufferLength
-	bufferOffset = cursor.BufferOffset
-	instances = cursor.Instances
-	instancesOffset = cursor.InstancesOffset
-	anyValues = cursor.AnyValues
-	anyValuesOffset = cursor.AnyValuesOffset
+	activeBuffer = cursor.buffer
+	bufferLength = cursor.bufferLength
+	bufferOffset = cursor.bufferOffset
+	instances = cursor.instances
+	instancesOffset = cursor.instancesOffset
+	anyValues = cursor.anyValues
+	anyValuesOffset = cursor.anyValuesOffset
 end
 
-local function Export(): Cursor
-	activeCursor.BufferLength = bufferLength
-	activeCursor.BufferOffset = bufferOffset
-	activeCursor.InstancesOffset = instancesOffset
-	activeCursor.AnyValuesOffset = anyValuesOffset
+local function exportCursor(): Cursor
+	activeCursor.bufferLength = bufferLength
+	activeCursor.bufferOffset = bufferOffset
+	activeCursor.instancesOffset = instancesOffset
+	activeCursor.anyValuesOffset = anyValuesOffset
 	return activeCursor
 end
 
-local function Truncate(): (buffer, { Instance }?)
+local function truncate(): (buffer, { Instance }?)
 	if anyValuesOffset > 0 then
-		error("Truncate() cannot export raw Any values; use Packet:Fire()", 2)
+		error("truncate() cannot export raw Any values; use packet:fire()", 2)
 	end
 
 	local truncatedBuffer = buffer.create(bufferOffset)
@@ -381,49 +381,49 @@ local function Truncate(): (buffer, { Instance }?)
 	return truncatedBuffer, instances
 end
 
-local function Ended(): boolean
+local function ended(): boolean
 	return bufferOffset >= bufferLength
 end
 
 return table.freeze({
-	Import = Import,
-	Export = Export,
-	Truncate = Truncate,
-	Ended = Ended,
-	Allocate = Allocate,
-	GetBuffer = GetBuffer,
-	GetBitOffset = GetBitOffset,
-	AdvanceBytes = AdvanceBytes,
-	ReadAnyValue = ReadAnyValue,
-	WriteAnyValue = WriteAnyValue,
-	ReadS8 = ReadS8,
-	WriteS8 = WriteS8,
-	ReadS16 = ReadS16,
-	WriteS16 = WriteS16,
-	ReadS24 = ReadS24,
-	WriteS24 = WriteS24,
-	ReadS32 = ReadS32,
-	WriteS32 = WriteS32,
-	ReadU8 = ReadU8,
-	WriteU8 = WriteU8,
-	ReadU16 = ReadU16,
-	WriteU16 = WriteU16,
-	ReadU24 = ReadU24,
-	WriteU24 = WriteU24,
-	ReadU32 = ReadU32,
-	WriteU32 = WriteU32,
-	ReadF16 = ReadF16,
-	WriteF16 = WriteF16,
-	ReadF24 = ReadF24,
-	WriteF24 = WriteF24,
-	ReadF32 = ReadF32,
-	WriteF32 = WriteF32,
-	ReadF64 = ReadF64,
-	WriteF64 = WriteF64,
-	ReadString = ReadString,
-	WriteString = WriteString,
-	ReadBuffer = ReadBuffer,
-	WriteBuffer = WriteBuffer,
-	ReadInstance = ReadInstance,
-	WriteInstance = WriteInstance,
+	importCursor = importCursor,
+	exportCursor = exportCursor,
+	truncate = truncate,
+	ended = ended,
+	allocate = allocate,
+	getBuffer = getBuffer,
+	getBitOffset = getBitOffset,
+	advanceBytes = advanceBytes,
+	readAnyValue = readAnyValue,
+	writeAnyValue = writeAnyValue,
+	readS8 = readS8,
+	writeS8 = writeS8,
+	readS16 = readS16,
+	writeS16 = writeS16,
+	readS24 = readS24,
+	writeS24 = writeS24,
+	readS32 = readS32,
+	writeS32 = writeS32,
+	readU8 = readU8,
+	writeU8 = writeU8,
+	readU16 = readU16,
+	writeU16 = writeU16,
+	readU24 = readU24,
+	writeU24 = writeU24,
+	readU32 = readU32,
+	writeU32 = writeU32,
+	readF16 = readF16,
+	writeF16 = writeF16,
+	readF24 = readF24,
+	writeF24 = writeF24,
+	readF32 = readF32,
+	writeF32 = writeF32,
+	readF64 = readF64,
+	writeF64 = writeF64,
+	readString = readString,
+	writeString = writeString,
+	readBuffer = readBuffer,
+	writeBuffer = writeBuffer,
+	readInstance = readInstance,
+	writeInstance = writeInstance,
 })

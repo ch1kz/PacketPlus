@@ -21,22 +21,31 @@
 		F64  8 bytes  exact integer range: +/-9007199254740992  finite range: huge
 ]]
 
-local Packet = require(script.Packet)
-local PacketFactory = require(script.PacketFactory)
-local Runtime = require(script.Runtime)
-local Types = require(script.Types)
+local packetModule = require(script.Packet)
+local packetFactory = require(script.PacketFactory)
+local runtime = require(script.Runtime)
+local types = require(script.Types)
 
-export type Packet<A... = (), B... = ()> = Packet.Packet<A..., B...>
-export type Config = PacketFactory.PacketConfig
+export type Packet<A... = (), B... = ()> = packetModule.Packet<A..., B...>
+export type Config = {
+	name: string,
+	raw: boolean?,
+	unreliable: boolean?,
+	rateLimit: number?,
+	debug: boolean?,
+	arguments: any?,
+	response: any?,
+}
+export type Constructor = (config: Config) -> Packet<...any, ...any>
 
-type t = {
+type PacketModuleFields = {
 	globalDebug: boolean,
 	debug: any,
-	Optional: (valueType: any) -> any,
-	Or: (...any) -> any,
-	Enum: (enumType: any) -> EnumItem,
-	Map: (keyType: any, valueType: any) -> any,
-	Array: (valueType: any) -> any,
+	optional: (valueType: any) -> any,
+	oneOf: (...any) -> any,
+	enum: (enumType: any) -> EnumItem,
+	map: (keyType: any, valueType: any) -> any,
+	array: (valueType: any) -> any,
 	Nil: nil,
 
 	NumberS8: number,
@@ -81,7 +90,7 @@ type t = {
 
 	NumberU4: { number },
 
-	BooleanNumber: { Boolean: boolean, Number: number },
+	BooleanNumber: { booleanValue: boolean, numberValue: number },
 	Boolean1: { boolean },
 
 	CFrameF24U8: CFrame,
@@ -100,26 +109,34 @@ type t = {
 	Any: any,
 }
 
-Runtime.start()
+export type Module = PacketModuleFields & Constructor
 
-local exports = table.clone(Types.Types) :: t
-exports.debug = Runtime.debug
+runtime.start()
 
-return setmetatable(exports, {
-	__call = PacketFactory.constructor,
+local exports = table.clone(types.types) :: any
+exports.debug = runtime.debug
+
+local function construct(_: any, config: Config): Packet<...any, ...any>
+	return packetFactory.constructor(nil, config)
+end
+
+local module = (setmetatable(exports, {
+	__call = construct,
 	__index = function(_, key)
 		if key == "globalDebug" then
-			return Runtime.debug.global
+			return runtime.debug.global
 		end
 
 		return nil
 	end,
 	__newindex = function(_, key, value)
 		if key == "globalDebug" then
-			Runtime.debug.global = value == true
+			runtime.debug.global = value == true
 			return
 		end
 
 		rawset(exports, key, value)
 	end,
-})
+}) :: any) :: Module
+
+return module

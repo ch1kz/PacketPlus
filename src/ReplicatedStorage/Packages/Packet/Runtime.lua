@@ -1,29 +1,29 @@
 --!strict
 --!native
 
-local PlayersService = game:GetService("Players")
-local RunService = game:GetService("RunService")
+local playersService = game:GetService("Players")
+local runService = game:GetService("RunService")
 
-local Cursor = require(script.Parent.Cursor)
-local PacketRegistry = require(script.Parent.PacketRegistry)
-local ParameterBuilder = require(script.Parent.ParameterBuilder)
-local Task = require(script.Parent.Task)
-local Types = require(script.Parent.Types)
+local cursorModule = require(script.Parent.Cursor)
+local packetRegistry = require(script.Parent.PacketRegistry)
+local parameterBuilder = require(script.Parent.ParameterBuilder)
+local taskRunner = require(script.Parent.Task)
+local types = require(script.Parent.Types)
 
 type ResponseThread = {
-	Yielded: thread,
-	Timeout: thread,
+	yielded: thread,
+	timeout: thread,
 }
 
 type ThreadStore = {
 	[number]: ResponseThread,
-	Index: number,
+	index: number,
 }
 
 type RateCounter = {
-	StartedAt: number,
-	Count: number,
-	WarnedAt: number,
+	startedAt: number,
+	count: number,
+	warnedAt: number,
 }
 
 type DebugState = {
@@ -39,11 +39,11 @@ type DebugState = {
 	},
 }
 
-local MAX_YIELDED_THREADS = 128
-local CLIENT_FLUSH_INTERVAL = 1 / 60
-local UNRELIABLE_CURSOR_BYTE_LIMIT = 700
-local PLAYER_RATE_LIMIT_BYTES = 8_000
-local PLAYER_EVENT_BYTE_FLOOR = 800
+local maxYieldedThreads = 128
+local clientFlushInterval = 1 / 60
+local unreliableCursorByteLimit = 700
+local playerRateLimitBytes = 8_000
+local playerEventByteFloor = 800
 
 local debugState: DebugState = {
 	global = false,
@@ -58,45 +58,45 @@ local debugState: DebugState = {
 	},
 }
 
-local Runtime = {} :: any
-Runtime.debug = debugState
+local runtime = {} :: any
+runtime.debug = debugState
 
 local packageScript = script.Parent
-local isServer = RunService:IsServer()
+local isServer = runService:IsServer()
 local started = false
 
 local remoteEvent: RemoteEvent
 local unreliableRemoteEvent: any
 local rawRemoteEvent: RemoteEvent
 local rawUnreliableRemoteEvent: any
-local cursor = Cursor.new()
-local unreliableCursor = Cursor.new()
+local cursor = cursorModule.new()
+local unreliableCursor = cursorModule.new()
 
 local threads: ThreadStore
-local playerCursors: { [Player]: Types.Cursor }
-local playerUnreliableCursors: { [Player]: Types.Cursor }
+local playerCursors: { [Player]: types.Cursor }
+local playerUnreliableCursors: { [Player]: types.Cursor }
 local playerThreads: { [Player]: ThreadStore }
 local playerBytes: { [Player]: number }
 local playerRates: { [Player]: { [string]: RateCounter } }
 
-local Import = Types.Import
-local Export = Types.Export
-local Ended = Types.Ended
-local ReadU8 = Types.Reads.NumberU8
-local WriteU8 = Types.Writes.NumberU8
-local readParameters = ParameterBuilder.readParameters
-local writeParameters = ParameterBuilder.writeParameters
+local importCursor = types.importCursor
+local exportCursor = types.exportCursor
+local ended = types.ended
+local readU8 = types.reads.NumberU8
+local writeU8 = types.writes.NumberU8
+local readParameters = parameterBuilder.readParameters
+local writeParameters = parameterBuilder.writeParameters
 
 local function debugEnabled(packet: any): boolean
-	return debugState.global or packet.Debug == true
+	return debugState.global or packet.debug == true
 end
 
 local function recordDebug(kind: "send" | "receive", packet: any, direction: string, details: any?)
 	local entry = {
-		packet = packet.Name,
-		id = packet.Id,
-		raw = packet.IsRaw,
-		unreliable = packet.IsUnreliable,
+		packet = packet.name,
+		id = packet.id,
+		raw = packet.isRaw,
+		unreliable = packet.isUnreliable,
 		direction = direction,
 		details = details,
 		at = os.clock(),
@@ -115,15 +115,15 @@ local function recordDebug(kind: "send" | "receive", packet: any, direction: str
 	end
 
 	if debugEnabled(packet) then
-		print("[PacketPlus]", kind, direction, packet.Name, "id:", packet.Id, "raw:", packet.IsRaw, "unreliable:", packet.IsUnreliable)
+		print("[PacketPlus]", kind, direction, packet.name, "id:", packet.id, "raw:", packet.isRaw, "unreliable:", packet.isUnreliable)
 	end
 end
 
-function Runtime.isServer(): boolean
+function runtime.isServer(): boolean
 	return isServer
 end
 
-function Runtime.getAttributesRemote(isRaw: boolean, isUnreliable: boolean): Instance
+function runtime.getAttributesRemote(isRaw: boolean, isUnreliable: boolean): Instance
 	if isRaw then
 		return if isUnreliable then rawUnreliableRemoteEvent else rawRemoteEvent
 	end
@@ -134,26 +134,26 @@ end
 local function reserveThread(store: ThreadStore, timeoutSeconds: number, timeoutValue: any): number
 	local responseThread: ResponseThread?
 
-	for _ = 1, MAX_YIELDED_THREADS do
-		responseThread = store[store.Index]
+	for _ = 1, maxYieldedThreads do
+		responseThread = store[store.index]
 
 		if responseThread == nil then
 			break
 		end
 
-		store.Index = (store.Index + 1) % MAX_YIELDED_THREADS
+		store.index = (store.index + 1) % maxYieldedThreads
 	end
 
 	if responseThread ~= nil then
 		error("Cannot have more than 128 yielded threads", 2)
 	end
 
-	local threadIndex = store.Index
+	local threadIndex = store.index
 	store[threadIndex] = {
-		Yielded = coroutine.running(),
-		Timeout = Task:Delay(timeoutSeconds, Runtime.timeoutThread, store, threadIndex, timeoutValue),
+		yielded = coroutine.running(),
+		timeout = taskRunner:delay(timeoutSeconds, runtime.timeoutThread, store, threadIndex, timeoutValue),
 	}
-	store.Index = (store.Index + 1) % MAX_YIELDED_THREADS
+	store.index = (store.index + 1) % maxYieldedThreads
 
 	return threadIndex
 end
@@ -162,46 +162,46 @@ local function getPlayerThreadStore(player: Player): ThreadStore
 	local store = playerThreads[player]
 
 	if store == nil then
-		store = { Index = 0 }
+		store = { index = 0 }
 		playerThreads[player] = store
 	end
 
 	return store
 end
 
-local function clearCursor(flushedCursor: Types.Cursor)
-	if flushedCursor.InstancesOffset > 0 then
-		flushedCursor.InstancesOffset = 0
-		table.clear(flushedCursor.Instances)
+local function clearCursor(flushedCursor: types.Cursor)
+	if flushedCursor.instancesOffset > 0 then
+		flushedCursor.instancesOffset = 0
+		table.clear(flushedCursor.instances)
 	end
 
-	if flushedCursor.AnyValuesOffset > 0 then
-		flushedCursor.AnyValuesOffset = 0
-		table.clear(flushedCursor.AnyValues)
+	if flushedCursor.anyValuesOffset > 0 then
+		flushedCursor.anyValuesOffset = 0
+		table.clear(flushedCursor.anyValues)
 	end
 
-	flushedCursor.BufferOffset = 0
+	flushedCursor.bufferOffset = 0
 end
 
-local function fireCursor(send: (buffer, { Instance }?, { any }?) -> (), flushedCursor: Types.Cursor)
-	if flushedCursor.BufferOffset <= 0 then
+local function fireCursor(send: (buffer, { Instance }?, { any }?) -> (), flushedCursor: types.Cursor)
+	if flushedCursor.bufferOffset <= 0 then
 		return
 	end
 
-	local truncatedBuffer = buffer.create(flushedCursor.BufferOffset)
-	buffer.copy(truncatedBuffer, 0, flushedCursor.Buffer, 0, flushedCursor.BufferOffset)
+	local truncatedBuffer = buffer.create(flushedCursor.bufferOffset)
+	buffer.copy(truncatedBuffer, 0, flushedCursor.buffer, 0, flushedCursor.bufferOffset)
 
-	if flushedCursor.InstancesOffset == 0 then
-		if flushedCursor.AnyValuesOffset == 0 then
+	if flushedCursor.instancesOffset == 0 then
+		if flushedCursor.anyValuesOffset == 0 then
 			send(truncatedBuffer)
 		else
-			send(truncatedBuffer, nil, flushedCursor.AnyValues)
+			send(truncatedBuffer, nil, flushedCursor.anyValues)
 		end
 	else
-		if flushedCursor.AnyValuesOffset == 0 then
-			send(truncatedBuffer, flushedCursor.Instances)
+		if flushedCursor.anyValuesOffset == 0 then
+			send(truncatedBuffer, flushedCursor.instances)
 		else
-			send(truncatedBuffer, flushedCursor.Instances, flushedCursor.AnyValues)
+			send(truncatedBuffer, flushedCursor.instances, flushedCursor.anyValues)
 		end
 	end
 
@@ -228,18 +228,18 @@ local function flushSharedUnreliableCursor()
 	end
 end
 
-local function flushPlayerUnreliableCursor(player: Player, flushedCursor: Types.Cursor)
+local function flushPlayerUnreliableCursor(player: Player, flushedCursor: types.Cursor)
 	fireCursor(function(...)
 		unreliableRemoteEvent:FireClient(player, ...)
 	end, flushedCursor)
 end
 
 local function getRawRemote(packet: any): any
-	return if packet.IsUnreliable then rawUnreliableRemoteEvent else rawRemoteEvent
+	return if packet.isUnreliable then rawUnreliableRemoteEvent else rawRemoteEvent
 end
 
 local function exceedsRateLimit(player: Player, packet: any): boolean
-	local rateLimit = packet.RateLimit
+	local rateLimit = packet.rateLimit
 
 	if rateLimit == nil then
 		return false
@@ -253,158 +253,158 @@ local function exceedsRateLimit(player: Player, packet: any): boolean
 	end
 
 	local now = os.clock()
-	local counter = rates[packet.Name]
+	local counter = rates[packet.name]
 
-	if counter == nil or now - counter.StartedAt >= 1 then
+	if counter == nil or now - counter.startedAt >= 1 then
 		counter = {
-			StartedAt = now,
-			Count = 0,
-			WarnedAt = 0,
+			startedAt = now,
+			count = 0,
+			warnedAt = 0,
 		}
-		rates[packet.Name] = counter
+		rates[packet.name] = counter
 	end
 
-	counter.Count += 1
+	counter.count += 1
 
-	if counter.Count <= rateLimit then
+	if counter.count <= rateLimit then
 		return false
 	end
 
 	debugState.lastRateLimit = {
-		packet = packet.Name,
+		packet = packet.name,
 		player = player.Name,
 		limit = rateLimit,
-		count = counter.Count,
+		count = counter.count,
 		at = now,
 	}
 	debugState.counters.rateLimited += 1
 
-	if RunService:IsStudio() and now - counter.WarnedAt >= 1 then
-		counter.WarnedAt = now
-		warn(player.Name, "exceeded rate limit for packet:", packet.Name)
+	if runService:IsStudio() and now - counter.warnedAt >= 1 then
+		counter.warnedAt = now
+		warn(player.Name, "exceeded rate limit for packet:", packet.name)
 	end
 
 	return true
 end
 
-function Runtime.timeoutThread(store: ThreadStore, threadIndex: number, value: any)
+function runtime.timeoutThread(store: ThreadStore, threadIndex: number, value: any)
 	local responseThread = store[threadIndex]
 
 	if responseThread == nil then
 		return
 	end
 
-	task.defer(responseThread.Yielded, value)
+	task.defer(responseThread.yielded, value)
 	store[threadIndex] = nil
 end
 
-function Runtime.fire(packet: any, ...): ...any
-	if packet.IsRaw then
+function runtime.fire(packet: any, ...): ...any
+	if packet.isRaw then
 		if isServer then
-			error("You must use FireClient(player)", 2)
+			error("You must use fireClient(player)", 2)
 		end
 
-		if packet.ResponseReads then
-			local threadIndex = reserveThread(threads, packet.ResponseTimeout, packet.ResponseTimeoutValue)
+		if packet.responseReads then
+			local threadIndex = reserveThread(threads, packet.responseTimeout, packet.responseTimeoutValue)
 			recordDebug("send", packet, "client->server request", { thread = threadIndex })
-			getRawRemote(packet):FireServer(packet.Id, threadIndex, ...)
+			getRawRemote(packet):FireServer(packet.id, threadIndex, ...)
 			return coroutine.yield()
 		end
 
 		recordDebug("send", packet, "client->server event", nil)
-		getRawRemote(packet):FireServer(packet.Id, ...)
+		getRawRemote(packet):FireServer(packet.id, ...)
 		return
 	end
 
-	if packet.ResponseReads then
+	if packet.responseReads then
 		if isServer then
-			error("You must use FireClient(player)", 2)
+			error("You must use fireClient(player)", 2)
 		end
 
-		local threadIndex = reserveThread(threads, packet.ResponseTimeout, packet.ResponseTimeoutValue)
+		local threadIndex = reserveThread(threads, packet.responseTimeout, packet.responseTimeoutValue)
 
-		local targetCursor = if packet.IsUnreliable then unreliableCursor else cursor
-		if packet.IsUnreliable and targetCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+		local targetCursor = if packet.isUnreliable then unreliableCursor else cursor
+		if packet.isUnreliable and targetCursor.bufferOffset >= unreliableCursorByteLimit then
 			flushClientUnreliableCursor()
 		end
 
-		Import(targetCursor)
-		WriteU8(packet.Id)
-		WriteU8(threadIndex)
-		writeParameters(packet.Writes, { ... })
+		importCursor(targetCursor)
+		writeU8(packet.id)
+		writeU8(threadIndex)
+		writeParameters(packet.writes, { ... })
 
-		if packet.IsUnreliable then
-			unreliableCursor = Export()
-			if unreliableCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+		if packet.isUnreliable then
+			unreliableCursor = exportCursor()
+			if unreliableCursor.bufferOffset >= unreliableCursorByteLimit then
 				flushClientUnreliableCursor()
 			end
 		else
-			cursor = Export()
+			cursor = exportCursor()
 		end
 
 		recordDebug("send", packet, "client->server request", { thread = threadIndex })
 		return coroutine.yield()
 	end
 
-	local targetCursor = if packet.IsUnreliable then unreliableCursor else cursor
-	if packet.IsUnreliable and targetCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	local targetCursor = if packet.isUnreliable then unreliableCursor else cursor
+	if packet.isUnreliable and targetCursor.bufferOffset >= unreliableCursorByteLimit then
 		flushSharedUnreliableCursor()
 	end
 
-	Import(targetCursor)
-	WriteU8(packet.Id)
-	writeParameters(packet.Writes, { ... })
+	importCursor(targetCursor)
+	writeU8(packet.id)
+	writeParameters(packet.writes, { ... })
 
-	if packet.IsUnreliable then
-		unreliableCursor = Export()
-		if unreliableCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	if packet.isUnreliable then
+		unreliableCursor = exportCursor()
+		if unreliableCursor.bufferOffset >= unreliableCursorByteLimit then
 			flushSharedUnreliableCursor()
 		end
 	else
-		cursor = Export()
+		cursor = exportCursor()
 	end
 
 	recordDebug("send", packet, if isServer then "server->clients event" else "client->server event", nil)
 end
 
-function Runtime.fireClient(packet: any, player: Player, ...): ...any
+function runtime.fireClient(packet: any, player: Player, ...): ...any
 	if player.Parent == nil then
 		return
 	end
 
-	if packet.IsRaw then
-		if packet.ResponseReads then
+	if packet.isRaw then
+		if packet.responseReads then
 			local threadStore = getPlayerThreadStore(player)
-			local threadIndex = reserveThread(threadStore, packet.ResponseTimeout, packet.ResponseTimeoutValue)
+			local threadIndex = reserveThread(threadStore, packet.responseTimeout, packet.responseTimeoutValue)
 
 			recordDebug("send", packet, "server->client request", { player = player.Name, thread = threadIndex })
-			getRawRemote(packet):FireClient(player, packet.Id, threadIndex, ...)
+			getRawRemote(packet):FireClient(player, packet.id, threadIndex, ...)
 			return coroutine.yield()
 		end
 
 		recordDebug("send", packet, "server->client event", { player = player.Name })
-		getRawRemote(packet):FireClient(player, packet.Id, ...)
+		getRawRemote(packet):FireClient(player, packet.id, ...)
 		return
 	end
 
-	local cursors = if packet.IsUnreliable then playerUnreliableCursors else playerCursors
+	local cursors = if packet.isUnreliable then playerUnreliableCursors else playerCursors
 
-	if packet.ResponseReads then
+	if packet.responseReads then
 		local threadStore = getPlayerThreadStore(player)
-		local threadIndex = reserveThread(threadStore, packet.ResponseTimeout, packet.ResponseTimeoutValue)
-		local targetCursor = cursors[player] or Cursor.new()
+		local threadIndex = reserveThread(threadStore, packet.responseTimeout, packet.responseTimeoutValue)
+		local targetCursor = cursors[player] or cursorModule.new()
 
-		if packet.IsUnreliable and targetCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+		if packet.isUnreliable and targetCursor.bufferOffset >= unreliableCursorByteLimit then
 			flushPlayerUnreliableCursor(player, targetCursor)
 		end
 
-		Import(targetCursor)
-		WriteU8(packet.Id)
-		WriteU8(threadIndex)
-		writeParameters(packet.Writes, { ... })
-		cursors[player] = Export()
+		importCursor(targetCursor)
+		writeU8(packet.id)
+		writeU8(threadIndex)
+		writeParameters(packet.writes, { ... })
+		cursors[player] = exportCursor()
 
-		if packet.IsUnreliable and cursors[player].BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+		if packet.isUnreliable and cursors[player].bufferOffset >= unreliableCursorByteLimit then
 			flushPlayerUnreliableCursor(player, cursors[player])
 		end
 
@@ -412,18 +412,18 @@ function Runtime.fireClient(packet: any, player: Player, ...): ...any
 		return coroutine.yield()
 	end
 
-	local targetCursor = cursors[player] or Cursor.new()
+	local targetCursor = cursors[player] or cursorModule.new()
 
-	if packet.IsUnreliable and targetCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	if packet.isUnreliable and targetCursor.bufferOffset >= unreliableCursorByteLimit then
 		flushPlayerUnreliableCursor(player, targetCursor)
 	end
 
-	Import(targetCursor)
-	WriteU8(packet.Id)
-	writeParameters(packet.Writes, { ... })
-	cursors[player] = Export()
+	importCursor(targetCursor)
+	writeU8(packet.id)
+	writeParameters(packet.writes, { ... })
+	cursors[player] = exportCursor()
 
-	if packet.IsUnreliable and cursors[player].BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	if packet.isUnreliable and cursors[player].bufferOffset >= unreliableCursorByteLimit then
 		flushPlayerUnreliableCursor(player, cursors[player])
 	end
 
@@ -431,34 +431,34 @@ function Runtime.fireClient(packet: any, player: Player, ...): ...any
 end
 
 local function respondToClient(packet: any, player: Player, threadIndex: number, ...)
-	if packet.OnServerInvoke == nil then
-		if RunService:IsStudio() then
-			warn("OnServerInvoke not found for packet:", packet.Name, "discarding event:", ...)
+	if packet.onServerInvoke == nil then
+		if runService:IsStudio() then
+			warn("onServerInvoke not found for packet:", packet.name, "discarding event:", ...)
 		end
 
 		return
 	end
 
-	local values = { packet.OnServerInvoke(player, ...) }
+	local values = { packet.onServerInvoke(player, ...) }
 
 	if player.Parent == nil then
 		return
 	end
 
-	local cursors = if packet.IsUnreliable then playerUnreliableCursors else playerCursors
-	local targetCursor = cursors[player] or Cursor.new()
+	local cursors = if packet.isUnreliable then playerUnreliableCursors else playerCursors
+	local targetCursor = cursors[player] or cursorModule.new()
 
-	if packet.IsUnreliable and targetCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	if packet.isUnreliable and targetCursor.bufferOffset >= unreliableCursorByteLimit then
 		flushPlayerUnreliableCursor(player, targetCursor)
 	end
 
-	Import(targetCursor)
-	WriteU8(packet.Id)
-	WriteU8(threadIndex + MAX_YIELDED_THREADS)
-	writeParameters(packet.ResponseWrites, values)
-	cursors[player] = Export()
+	importCursor(targetCursor)
+	writeU8(packet.id)
+	writeU8(threadIndex + maxYieldedThreads)
+	writeParameters(packet.responseWrites, values)
+	cursors[player] = exportCursor()
 
-	if packet.IsUnreliable and cursors[player].BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	if packet.isUnreliable and cursors[player].bufferOffset >= unreliableCursorByteLimit then
 		flushPlayerUnreliableCursor(player, cursors[player])
 	end
 
@@ -466,9 +466,9 @@ local function respondToClient(packet: any, player: Player, threadIndex: number,
 end
 
 local function respondRawToClient(packet: any, player: Player, threadIndex: number, ...)
-	if packet.OnServerInvoke == nil then
-		if RunService:IsStudio() then
-			warn("OnServerInvoke not found for packet:", packet.Name, "discarding event:", ...)
+	if packet.onServerInvoke == nil then
+		if runService:IsStudio() then
+			warn("onServerInvoke not found for packet:", packet.name, "discarding event:", ...)
 		end
 
 		return
@@ -478,16 +478,16 @@ local function respondRawToClient(packet: any, player: Player, threadIndex: numb
 		return
 	end
 
-	local values = table.pack(packet.OnServerInvoke(player, ...))
+	local values = table.pack(packet.onServerInvoke(player, ...))
 	recordDebug("send", packet, "server->client response", { player = player.Name, thread = threadIndex })
-	getRawRemote(packet):FireClient(player, packet.Id, threadIndex + MAX_YIELDED_THREADS, table.unpack(values, 1, values.n))
+	getRawRemote(packet):FireClient(player, packet.id, threadIndex + maxYieldedThreads, table.unpack(values, 1, values.n))
 end
 
 local function onServerEvent(player: Player, receivedBuffer: buffer, instances: { Instance }?, anyValues: { any }?)
-	local bytes = (playerBytes[player] or 0) + math.max(buffer.len(receivedBuffer), PLAYER_EVENT_BYTE_FLOOR)
+	local bytes = (playerBytes[player] or 0) + math.max(buffer.len(receivedBuffer), playerEventByteFloor)
 
-	if bytes > PLAYER_RATE_LIMIT_BYTES then
-		if RunService:IsStudio() then
+	if bytes > playerRateLimitBytes then
+		if runService:IsStudio() then
 			warn(player.Name, "is exceeding the data/rate limit; some events may be dropped")
 		end
 
@@ -496,49 +496,49 @@ local function onServerEvent(player: Player, receivedBuffer: buffer, instances: 
 
 	playerBytes[player] = bytes
 
-	Import(Cursor.new(receivedBuffer, instances or {}, anyValues or {}))
+	importCursor(cursorModule.new(receivedBuffer, instances or {}, anyValues or {}))
 
-	while not Ended() do
-		local packet = PacketRegistry.get(ReadU8())
+	while not ended() do
+		local packet = packetRegistry.get(readU8())
 
 		if packet == nil then
 			error("Packet not found while reading client payload", 2)
 		end
 
-		if packet.ResponseReads then
-			local threadIndex = ReadU8()
+		if packet.responseReads then
+			local threadIndex = readU8()
 
-			if threadIndex < MAX_YIELDED_THREADS then
+			if threadIndex < maxYieldedThreads then
 				recordDebug("receive", packet, "client->server request", { player = player.Name, thread = threadIndex })
 				if exceedsRateLimit(player, packet) then
-					readParameters(packet.Reads)
+					readParameters(packet.reads)
 				else
-					Task:Defer(respondToClient, packet, player, threadIndex, readParameters(packet.Reads))
+					taskRunner:defer(respondToClient, packet, player, threadIndex, readParameters(packet.reads))
 				end
 			else
-				threadIndex -= MAX_YIELDED_THREADS
+				threadIndex -= maxYieldedThreads
 				recordDebug("receive", packet, "client->server response", { player = player.Name, thread = threadIndex })
 
 				local threadStore = playerThreads[player]
 				local responseThread = if threadStore ~= nil then threadStore[threadIndex] else nil
 
 				if responseThread ~= nil then
-					task.cancel(responseThread.Timeout)
-					task.defer(responseThread.Yielded, readParameters(packet.ResponseReads))
+					task.cancel(responseThread.timeout)
+					task.defer(responseThread.yielded, readParameters(packet.responseReads))
 					local activeThreadStore = threadStore :: ThreadStore
 					activeThreadStore[threadIndex] = nil
-				elseif RunService:IsStudio() then
-					warn("Response thread not found for packet:", packet.Name, "discarding response:", readParameters(packet.ResponseReads))
+				elseif runService:IsStudio() then
+					warn("Response thread not found for packet:", packet.name, "discarding response:", readParameters(packet.responseReads))
 				else
-					readParameters(packet.ResponseReads)
+					readParameters(packet.responseReads)
 				end
 			end
 		else
 			recordDebug("receive", packet, "client->server event", { player = player.Name })
 			if exceedsRateLimit(player, packet) then
-				readParameters(packet.Reads)
+				readParameters(packet.reads)
 			else
-				packet.OnServerEvent:Fire(player, readParameters(packet.Reads))
+				packet.onServerEvent:fire(player, readParameters(packet.reads))
 			end
 		end
 	end
@@ -549,53 +549,53 @@ local function onRawServerEvent(player: Player, packetId: number, ...)
 		return
 	end
 
-	local packet = PacketRegistry.get(packetId)
+	local packet = packetRegistry.get(packetId)
 
-	if packet == nil or packet.IsRaw ~= true then
-		if RunService:IsStudio() then
+	if packet == nil or packet.isRaw ~= true then
+		if runService:IsStudio() then
 			warn("Raw packet not found for id:", packetId, "discarding event:", ...)
 		end
 
 		return
 	end
 
-	if packet.ResponseReads then
+	if packet.responseReads then
 		local arguments = table.pack(...)
 		local threadIndex = arguments[1]
 
 		if type(threadIndex) ~= "number" then
-			if RunService:IsStudio() then
-				warn("Raw packet received invalid thread index:", packet.Name, threadIndex)
+			if runService:IsStudio() then
+				warn("Raw packet received invalid thread index:", packet.name, threadIndex)
 			end
 
 			return
 		end
 
-		if threadIndex < MAX_YIELDED_THREADS then
+		if threadIndex < maxYieldedThreads then
 			recordDebug("receive", packet, "client->server request", { player = player.Name, thread = threadIndex })
 			if not exceedsRateLimit(player, packet) then
-				Task:Defer(respondRawToClient, packet, player, threadIndex, table.unpack(arguments, 2, arguments.n))
+				taskRunner:defer(respondRawToClient, packet, player, threadIndex, table.unpack(arguments, 2, arguments.n))
 			end
 		else
-			threadIndex -= MAX_YIELDED_THREADS
+			threadIndex -= maxYieldedThreads
 			recordDebug("receive", packet, "client->server response", { player = player.Name, thread = threadIndex })
 
 			local threadStore = playerThreads[player]
 			local responseThread = if threadStore ~= nil then threadStore[threadIndex] else nil
 
 			if responseThread ~= nil then
-				task.cancel(responseThread.Timeout)
-				task.defer(responseThread.Yielded, table.unpack(arguments, 2, arguments.n))
+				task.cancel(responseThread.timeout)
+				task.defer(responseThread.yielded, table.unpack(arguments, 2, arguments.n))
 				local activeThreadStore = threadStore :: ThreadStore
 				activeThreadStore[threadIndex] = nil
-			elseif RunService:IsStudio() then
-				warn("Raw response thread not found for packet:", packet.Name, "discarding response:", table.unpack(arguments, 2, arguments.n))
+			elseif runService:IsStudio() then
+				warn("Raw response thread not found for packet:", packet.name, "discarding response:", table.unpack(arguments, 2, arguments.n))
 			end
 		end
 	else
 		recordDebug("receive", packet, "client->server event", { player = player.Name })
 		if not exceedsRateLimit(player, packet) then
-			packet.OnServerEvent:Fire(player, ...)
+			packet.onServerEvent:fire(player, ...)
 		end
 	end
 end
@@ -659,7 +659,7 @@ local function startServer()
 	remoteEvent.OnServerEvent:Connect(function(player: Player, ...)
 		local success, errorMessage: string? = pcall(onServerEvent, player, ...)
 
-		if not success and errorMessage ~= nil and RunService:IsStudio() then
+		if not success and errorMessage ~= nil and runService:IsStudio() then
 			warn(player.Name, errorMessage)
 		end
 	end)
@@ -668,13 +668,13 @@ local function startServer()
 	unreliableRemoteEvent.OnServerEvent:Connect(function(player: Player, ...)
 		local success, errorMessage: string? = pcall(onServerEvent, player, ...)
 
-		if not success and errorMessage ~= nil and RunService:IsStudio() then
+		if not success and errorMessage ~= nil and runService:IsStudio() then
 			warn(player.Name, errorMessage)
 		end
 	end)
 	rawUnreliableRemoteEvent.OnServerEvent:Connect(onRawServerEvent)
 
-	PlayersService.PlayerRemoving:Connect(function(player)
+	playersService.PlayerRemoving:Connect(function(player)
 		playerCursors[player] = nil
 		playerUnreliableCursors[player] = nil
 		playerThreads[player] = nil
@@ -682,85 +682,85 @@ local function startServer()
 		playerRates[player] = nil
 	end)
 
-	RunService.Heartbeat:Connect(function()
+	runService.Heartbeat:Connect(function()
 		task.defer(flushThread)
 	end)
 end
 
 local function respondToServer(packet: any, threadIndex: number, ...)
-	if packet.OnClientInvoke == nil then
-		warn("OnClientInvoke not found for packet:", packet.Name, "discarding event:", ...)
+	if packet.onClientInvoke == nil then
+		warn("onClientInvoke not found for packet:", packet.name, "discarding event:", ...)
 		return
 	end
 
-	local values = { packet.OnClientInvoke(...) }
+	local values = { packet.onClientInvoke(...) }
 
-	local targetCursor = if packet.IsUnreliable then unreliableCursor else cursor
-	if packet.IsUnreliable and targetCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	local targetCursor = if packet.isUnreliable then unreliableCursor else cursor
+	if packet.isUnreliable and targetCursor.bufferOffset >= unreliableCursorByteLimit then
 		flushClientUnreliableCursor()
 	end
 
-	Import(targetCursor)
-	WriteU8(packet.Id)
-	WriteU8(threadIndex + MAX_YIELDED_THREADS)
-	writeParameters(packet.ResponseWrites, values)
+	importCursor(targetCursor)
+	writeU8(packet.id)
+	writeU8(threadIndex + maxYieldedThreads)
+	writeParameters(packet.responseWrites, values)
 
-	if packet.IsUnreliable then
-		unreliableCursor = Export()
-		if unreliableCursor.BufferOffset >= UNRELIABLE_CURSOR_BYTE_LIMIT then
+	if packet.isUnreliable then
+		unreliableCursor = exportCursor()
+		if unreliableCursor.bufferOffset >= unreliableCursorByteLimit then
 			flushClientUnreliableCursor()
 		end
 	else
-		cursor = Export()
+		cursor = exportCursor()
 	end
 
 	recordDebug("send", packet, "client->server response", { thread = threadIndex })
 end
 
 local function respondRawToServer(packet: any, threadIndex: number, ...)
-	if packet.OnClientInvoke == nil then
-		warn("OnClientInvoke not found for packet:", packet.Name, "discarding event:", ...)
+	if packet.onClientInvoke == nil then
+		warn("onClientInvoke not found for packet:", packet.name, "discarding event:", ...)
 		return
 	end
 
-	local values = table.pack(packet.OnClientInvoke(...))
+	local values = table.pack(packet.onClientInvoke(...))
 	recordDebug("send", packet, "client->server response", { thread = threadIndex })
-	getRawRemote(packet):FireServer(packet.Id, threadIndex + MAX_YIELDED_THREADS, table.unpack(values, 1, values.n))
+	getRawRemote(packet):FireServer(packet.id, threadIndex + maxYieldedThreads, table.unpack(values, 1, values.n))
 end
 
 local function onClientEvent(receivedBuffer: buffer, instances: { Instance }?, anyValues: { any }?)
-	Import(Cursor.new(receivedBuffer, instances or {}, anyValues or {}))
+	importCursor(cursorModule.new(receivedBuffer, instances or {}, anyValues or {}))
 
-	while not Ended() do
-		local packet = PacketRegistry.get(ReadU8())
+	while not ended() do
+		local packet = packetRegistry.get(readU8())
 
 		if packet == nil then
 			error("Packet not found while reading server payload", 2)
 		end
 
-		if packet.ResponseReads then
-			local threadIndex = ReadU8()
+		if packet.responseReads then
+			local threadIndex = readU8()
 
-			if threadIndex < MAX_YIELDED_THREADS then
+			if threadIndex < maxYieldedThreads then
 				recordDebug("receive", packet, "server->client request", { thread = threadIndex })
-				Task:Defer(respondToServer, packet, threadIndex, readParameters(packet.Reads))
+				taskRunner:defer(respondToServer, packet, threadIndex, readParameters(packet.reads))
 			else
-				threadIndex -= MAX_YIELDED_THREADS
+				threadIndex -= maxYieldedThreads
 				recordDebug("receive", packet, "server->client response", { thread = threadIndex })
 
 				local responseThread = threads[threadIndex]
 
 				if responseThread ~= nil then
-					task.cancel(responseThread.Timeout)
-					task.defer(responseThread.Yielded, readParameters(packet.ResponseReads))
+					task.cancel(responseThread.timeout)
+					task.defer(responseThread.yielded, readParameters(packet.responseReads))
 					threads[threadIndex] = nil
 				else
-					warn("Response thread not found for packet:", packet.Name, "discarding response:", readParameters(packet.ResponseReads))
+					warn("Response thread not found for packet:", packet.name, "discarding response:", readParameters(packet.responseReads))
 				end
 			end
 		else
 			recordDebug("receive", packet, "server->client event", nil)
-			packet.OnClientEvent:Fire(readParameters(packet.Reads))
+			packet.onClientEvent:fire(readParameters(packet.reads))
 		end
 	end
 end
@@ -770,54 +770,54 @@ local function onRawClientEvent(packetId: number, ...)
 		return
 	end
 
-	local packet = PacketRegistry.get(packetId)
+	local packet = packetRegistry.get(packetId)
 
-	if packet == nil or packet.IsRaw ~= true then
+	if packet == nil or packet.isRaw ~= true then
 		warn("Raw packet not found for id:", packetId, "discarding event:", ...)
 		return
 	end
 
-	if packet.ResponseReads then
+	if packet.responseReads then
 		local arguments = table.pack(...)
 		local threadIndex = arguments[1]
 
 		if type(threadIndex) ~= "number" then
-			warn("Raw packet received invalid thread index:", packet.Name, threadIndex)
+			warn("Raw packet received invalid thread index:", packet.name, threadIndex)
 			return
 		end
 
-		if threadIndex < MAX_YIELDED_THREADS then
+		if threadIndex < maxYieldedThreads then
 			recordDebug("receive", packet, "server->client request", { thread = threadIndex })
-			Task:Defer(respondRawToServer, packet, threadIndex, table.unpack(arguments, 2, arguments.n))
+			taskRunner:defer(respondRawToServer, packet, threadIndex, table.unpack(arguments, 2, arguments.n))
 		else
-			threadIndex -= MAX_YIELDED_THREADS
+			threadIndex -= maxYieldedThreads
 			recordDebug("receive", packet, "server->client response", { thread = threadIndex })
 
 			local responseThread = threads[threadIndex]
 
 			if responseThread ~= nil then
-				task.cancel(responseThread.Timeout)
-				task.defer(responseThread.Yielded, table.unpack(arguments, 2, arguments.n))
+				task.cancel(responseThread.timeout)
+				task.defer(responseThread.yielded, table.unpack(arguments, 2, arguments.n))
 				threads[threadIndex] = nil
 			else
-				warn("Raw response thread not found for packet:", packet.Name, "discarding response:", table.unpack(arguments, 2, arguments.n))
+				warn("Raw response thread not found for packet:", packet.name, "discarding response:", table.unpack(arguments, 2, arguments.n))
 			end
 		end
 	else
 		recordDebug("receive", packet, "server->client event", nil)
-		packet.OnClientEvent:Fire(...)
+		packet.onClientEvent:fire(...)
 	end
 end
 
 local function refreshPacketId(name: string, expectsRaw: boolean, expectsUnreliable: boolean, attributesRemote: Instance)
-	local packet = PacketRegistry.get(name)
+	local packet = packetRegistry.get(name)
 
-	if packet == nil or packet.IsRaw ~= expectsRaw or packet.IsUnreliable ~= expectsUnreliable then
+	if packet == nil or packet.isRaw ~= expectsRaw or packet.isUnreliable ~= expectsUnreliable then
 		return
 	end
 
 	local packetId = attributesRemote:GetAttribute(name)
-	PacketRegistry.replacePacketId(packet, if type(packetId) == "number" then packetId else nil)
+	packetRegistry.replacePacketId(packet, if type(packetId) == "number" then packetId else nil)
 end
 
 local function flushClient()
@@ -831,7 +831,7 @@ local function flushClient()
 end
 
 local function startClient()
-	threads = { Index = 0 }
+	threads = { index = 0 }
 	remoteEvent = packageScript:WaitForChild("RemoteEvent") :: RemoteEvent
 	unreliableRemoteEvent = packageScript:WaitForChild("UnreliableRemoteEvent")
 	rawRemoteEvent = packageScript:WaitForChild("RawRemoteEvent") :: RemoteEvent
@@ -866,17 +866,17 @@ local function startClient()
 		refreshPacketId(name, true, true, rawUnreliableRemoteEvent)
 	end)
 
-	RunService.Heartbeat:Connect(function(deltaTime)
+	runService.Heartbeat:Connect(function(deltaTime)
 		totalTime += deltaTime
 
-		if totalTime > CLIENT_FLUSH_INTERVAL then
-			totalTime %= CLIENT_FLUSH_INTERVAL
+		if totalTime > clientFlushInterval then
+			totalTime %= clientFlushInterval
 			task.defer(flushThread)
 		end
 	end)
 end
 
-function Runtime.start()
+function runtime.start()
 	if started then
 		return
 	end
@@ -890,4 +890,4 @@ function Runtime.start()
 	end
 end
 
-return table.freeze(Runtime)
+return table.freeze(runtime)

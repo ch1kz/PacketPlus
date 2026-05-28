@@ -1,107 +1,107 @@
 --!strict
 
-local Task = require(script.Parent.Task)
+local taskRunner = require(script.Parent.Task)
 
 export type Signal<A... = ()> = {
-	Type: "Signal",
-	Previous: Connection<A...>,
-	Next: Connection<A...>,
-	Fire: (self: Signal<A...>, A...) -> (),
-	Connect: (self: Signal<A...>, func: (A...) -> ()) -> Connection<A...>,
-	Once: (self: Signal<A...>, func: (A...) -> ()) -> Connection<A...>,
-	Wait: (self: Signal<A...>) -> A...,
+	type: "Signal",
+	previous: Connection<A...>,
+	next: Connection<A...>,
+	fire: (self: Signal<A...>, A...) -> (),
+	connect: (self: Signal<A...>, func: (A...) -> ()) -> Connection<A...>,
+	once: (self: Signal<A...>, func: (A...) -> ()) -> Connection<A...>,
+	wait: (self: Signal<A...>) -> A...,
 }
 
 export type Connection<A... = ()> = {
-	Type: "Connection",
-	Previous: Connection<A...>,
-	Next: Connection<A...>,
-	Once: boolean,
-	Function: (A...) -> (),
-	Thread: thread,
-	Disconnect: (self: Connection<A...>) -> (),
+	type: "Connection",
+	previous: Connection<A...>,
+	next: Connection<A...>,
+	once: boolean,
+	callback: ((A...) -> ())?,
+	thread: thread?,
+	disconnect: (self: Connection<A...>) -> (),
 }
 
-local Signal = {} :: Signal<...any>
-local Connection = {} :: Connection<...any>
+local signal = {} :: Signal<...any>
+local connection = {} :: Connection<...any>
 
-local function Constructor<A...>(): Signal<A...>
-	local signal = (setmetatable({}, Signal) :: any) :: Signal<A...>
-	signal.Previous = signal :: any
-	signal.Next = signal :: any
-	return signal
+local function constructor<A...>(): Signal<A...>
+	local signalObject = (setmetatable({}, signal) :: any) :: Signal<A...>
+	signalObject.previous = signalObject :: any
+	signalObject.next = signalObject :: any
+	return signalObject
 end
 
-Signal.__index = Signal
-Signal.Type = "Signal"
+signal.__index = signal
+signal.type = "Signal"
 
-function Signal:Connect(func)
-	local connection = (setmetatable({}, Connection) :: any) :: Connection
+function signal:connect(func)
+	local connectionObject = (setmetatable({}, connection) :: any) :: Connection
 
-	connection.Previous = self.Previous
-	connection.Next = self :: any
-	connection.Once = false
-	connection.Function = func
+	connectionObject.previous = self.previous
+	connectionObject.next = self :: any
+	connectionObject.once = false
+	connectionObject.callback = func
 
-	self.Previous.Next = connection
-	self.Previous = connection
+	self.previous.next = connectionObject
+	self.previous = connectionObject
 
-	return connection
+	return connectionObject
 end
 
-function Signal:Once(func)
-	local connection = (setmetatable({}, Connection) :: any) :: Connection
+function signal:once(func)
+	local connectionObject = (setmetatable({}, connection) :: any) :: Connection
 
-	connection.Previous = self.Previous
-	connection.Next = self :: any
-	connection.Once = true
-	connection.Function = func
+	connectionObject.previous = self.previous
+	connectionObject.next = self :: any
+	connectionObject.once = true
+	connectionObject.callback = func
 
-	self.Previous.Next = connection
-	self.Previous = connection
+	self.previous.next = connectionObject
+	self.previous = connectionObject
 
-	return connection
+	return connectionObject
 end
 
-function Signal:Wait()
-	local connection = (setmetatable({}, Connection) :: any) :: Connection
+function signal:wait()
+	local connectionObject = (setmetatable({}, connection) :: any) :: Connection
 
-	connection.Previous = self.Previous
-	connection.Next = self :: any
-	connection.Once = true
-	connection.Thread = coroutine.running()
+	connectionObject.previous = self.previous
+	connectionObject.next = self :: any
+	connectionObject.once = true
+	connectionObject.thread = coroutine.running()
 
-	self.Previous.Next = connection
-	self.Previous = connection
+	self.previous.next = connectionObject
+	self.previous = connectionObject
 
 	return coroutine.yield()
 end
 
-function Signal:Fire(...)
-	local connection = self.Next
+function signal:fire(...)
+	local connectionObject = self.next
 
-	while connection.Type == "Connection" do
-		if connection.Function then
-			Task:Defer(connection.Function, ...)
+	while connectionObject.type == "Connection" do
+		if connectionObject.callback then
+			taskRunner:defer(connectionObject.callback, ...)
 		else
-			task.defer(connection.Thread, ...)
+			task.defer(connectionObject.thread :: thread, ...)
 		end
 
-		if connection.Once then
-			connection.Previous.Next = connection.Next
-			connection.Next.Previous = connection.Previous
+		if connectionObject.once then
+			connectionObject.previous.next = connectionObject.next
+			connectionObject.next.previous = connectionObject.previous
 		end
 
-		connection = connection.Next
+		connectionObject = connectionObject.next
 	end
 end
 
-Connection.__index = Connection
-Connection.Type = "Connection"
+connection.__index = connection
+connection.type = "Connection"
 
-function Connection:Disconnect()
-	self.Previous.Next = self.Next
-	self.Next.Previous = self.Previous
+function connection:disconnect()
+	self.previous.next = self.next
+	self.next.previous = self.previous
 end
 
-return Constructor
+return constructor

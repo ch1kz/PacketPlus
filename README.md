@@ -9,24 +9,24 @@ PacketPlus заменяет прямую работу с `RemoteEvent` и `Unrel
 на именованные пакеты с заранее описанной схемой аргументов.
 
 ```lua
-local Packet = require(game.ReplicatedStorage.Packages.Packet)
+local packet = require(game.ReplicatedStorage.Packages.Packet)
 
-local Damage = Packet({
-	name = "Combat.Damage",
-	args = { Packet.NumberU16, Packet.NumberU16 },
+local damage = packet({
+	name = "Combat.damage",
+	arguments = { packet.NumberU16, packet.NumberU16 },
 })
 ```
 
 Такой пакет можно отправлять с клиента:
 
 ```lua
-Damage:Fire(targetId, amount)
+damage:fire(targetId, amount)
 ```
 
 И принимать на сервере:
 
 ```lua
-Damage.OnServerEvent:Connect(function(player, targetId, amount)
+damage.onServerEvent:connect(function(player, targetId, amount)
 	print(player.Name, targetId, amount)
 end)
 ```
@@ -45,13 +45,13 @@ PacketPlus отличается так:
 - конструктор теперь принимает таблицу конфигурации;
 - есть обычный, ненадежный, сырой и сырой ненадежный каналы;
 - типы вынесены в отдельные правила в `Types/Rules`;
-- добавлены `Packet.Array`, `Packet.Map`, `Packet.Optional`, `Packet.Or`,
-  `Packet.Enum`;
+- добавлены `packet.array`, `packet.map`, `packet.optional`, `packet.oneOf`,
+  `packet.enum`;
 - добавлен сырой режим без сериализации PacketPlus;
 - добавлен `UnreliableRemoteEvent` для устаревающих данных;
 - добавлены ответы через поле `response`;
 - добавлен лимит входящих вызовов через `rateLimit`;
-- добавлено отладочное состояние `Packet.debug`;
+- добавлено отладочное состояние `packet.debug`;
 - `Any` умеет компактно кодировать часть значений и иметь запасной путь;
 - код разделен на `PacketFactory`, `Runtime`, `PacketRegistry`,
   `ParameterBuilder`, `BufferContext` и правила типов.
@@ -62,7 +62,7 @@ PacketPlus отличается так:
 серверу, и клиенту:
 
 ```lua
-local Packet = require(game.ReplicatedStorage.Packages.Packet)
+local packet = require(game.ReplicatedStorage.Packages.Packet)
 ```
 
 Лучше держать объявления пакетов в общем модуле в `ReplicatedStorage`, чтобы
@@ -70,23 +70,23 @@ local Packet = require(game.ReplicatedStorage.Packages.Packet)
 
 ## Быстрый старт
 
-Общий модуль `Packets`:
+Общий модуль `packets`:
 
 ```lua
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Packet = require(ReplicatedStorage.Packages.Packet)
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local packet = require(replicatedStorage.Packages.Packet)
 
 return {
-	Hit = Packet({
+	hit = packet({
 		name = "Combat.Hit",
 		rateLimit = 30,
-		args = { Packet.NumberU16, Packet.NumberU16 },
+		arguments = { packet.NumberU16, packet.NumberU16 },
 	}),
 
-	Look = Packet({
-		name = "Player.Look",
+	look = packet({
+		name = "Player.look",
 		unreliable = true,
-		args = { Packet.Vector3F32 },
+		arguments = { packet.Vector3F32 },
 	}),
 }
 ```
@@ -94,9 +94,9 @@ return {
 Сервер:
 
 ```lua
-local Packets = require(game.ReplicatedStorage.Packets)
+local packets = require(game.ReplicatedStorage.packets)
 
-Packets.Hit.OnServerEvent:Connect(function(player, targetId, damage)
+packets.hit.onServerEvent:connect(function(player, targetId, damage)
 	print("hit", player, targetId, damage)
 end)
 ```
@@ -104,10 +104,10 @@ end)
 Клиент:
 
 ```lua
-local Packets = require(game.ReplicatedStorage.Packets)
+local packets = require(game.ReplicatedStorage.packets)
 
-Packets.Hit:Fire(42, 15)
-Packets.Look:Fire(workspace.CurrentCamera.CFrame.LookVector)
+packets.hit:fire(42, 15)
+packets.look:fire(workspace.CurrentCamera.CFrame.LookVector)
 ```
 
 ## Конфигурация пакета
@@ -115,24 +115,24 @@ Packets.Look:Fire(workspace.CurrentCamera.CFrame.LookVector)
 Минимальная форма:
 
 ```lua
-local Ready = Packet({ name = "Player.Ready" })
+local ready = packet({ name = "Player.ready" })
 ```
 
 С несколькими аргументами:
 
 ```lua
-local Move = Packet({
-	name = "Player.Move",
-	args = { Packet.Vector3F32, Packet.NumberU16 },
+local move = packet({
+	name = "Player.move",
+	arguments = { packet.Vector3F32, packet.NumberU16 },
 })
 ```
 
 С одним аргументом:
 
 ```lua
-local Rename = Packet({
-	name = "Profile.Rename",
-	arg = Packet.String,
+local rename = packet({
+	name = "Profile.rename",
+	arguments = packet.String,
 })
 ```
 
@@ -141,16 +141,17 @@ local Rename = Packet({
 | Поле | Назначение |
 | --- | --- |
 | `name` | строковое имя пакета |
-| `args` | список типов аргументов |
-| `arg` | один тип аргумента |
+| `arguments` | один тип аргумента или список типов аргументов |
 | `raw` | включает сырой режим |
 | `unreliable` | включает ненадежный канал |
 | `rateLimit` | лимит входящих вызовов в секунду |
 | `debug` | отладочный вывод для пакета |
 | `response` | типы возвращаемых значений |
 
-`arg` и `args` нельзя использовать вместе. Сырой пакет не принимает `arg` и
-`args`, потому что его аргументы не сериализуются PacketPlus.
+`arguments` можно не указывать для пакета без сериализованных аргументов. Для одного
+простого значения пишите сам дескриптор, для нескольких — массив дескрипторов.
+Структуру можно передать напрямую: `arguments = { health = packet.NumberU8 }`.
+Сырой пакет не принимает `arguments`, потому что его аргументы не сериализуются PacketPlus.
 
 Если пакет с тем же именем уже создан, повторный вызов вернет тот же объект.
 Если режимы не совпадают, будет ошибка: это защита от рассинхронизации клиента
@@ -161,26 +162,26 @@ local Rename = Packet({
 Клиент отправляет на сервер:
 
 ```lua
-PacketObject:Fire(...)
+packetObject:fire(...)
 ```
 
 Сервер отправляет конкретному игроку:
 
 ```lua
-PacketObject:FireClient(player, ...)
+packetObject:fireClient(player, ...)
 ```
 
 На сервере слушайте:
 
 ```lua
-PacketObject.OnServerEvent:Connect(function(player, ...)
+packetObject.onServerEvent:connect(function(player, ...)
 end)
 ```
 
 На клиенте слушайте:
 
 ```lua
-PacketObject.OnClientEvent:Connect(function(...)
+packetObject.onClientEvent:connect(function(...)
 end)
 ```
 
@@ -192,16 +193,16 @@ end)
 Ответ описывается через `response`:
 
 ```lua
-local GetCoins = Packet({
-	name = "Profile.GetCoins",
-	response = { Packet.NumberU32 },
+local getCoins = packet({
+	name = "Profile.getCoins",
+	response = { packet.NumberU32 },
 })
 ```
 
 Сервер:
 
 ```lua
-GetCoins.OnServerInvoke = function(player)
+getCoins.onServerInvoke = function(player)
 	return 1250
 end
 ```
@@ -209,30 +210,30 @@ end
 Клиент:
 
 ```lua
-local coins = GetCoins:Fire()
+local coins = getCoins:fire()
 ```
 
 Запрос с сервера на клиент работает так же, только обработчик называется
-`OnClientInvoke`, а вызов идет через `FireClient`.
+`onClientInvoke`, а вызов идет через `fireClient`.
 
 ```lua
-local AskLoaded = Packet({
-	name = "Client.AskLoaded",
-	response = { Packet.Boolean8 },
+local askLoaded = packet({
+	name = "Client.askLoaded",
+	response = { packet.Boolean8 },
 })
 
-AskLoaded.OnClientInvoke = function()
+askLoaded.onClientInvoke = function()
 	return true
 end
 
-local loaded = AskLoaded:FireClient(player)
+local loaded = askLoaded:fireClient(player)
 ```
 
 По умолчанию ожидание ответа длится 10 секунд. Можно настроить:
 
 ```lua
-GetCoins.ResponseTimeout = 3
-GetCoins.ResponseTimeoutValue = nil
+getCoins.responseTimeout = 3
+getCoins.responseTimeoutValue = nil
 ```
 
 Одновременно может ожидать не больше 128 потоков на одно направление.
@@ -242,8 +243,8 @@ GetCoins.ResponseTimeoutValue = nil
 Сырой режим включается полем `raw`:
 
 ```lua
-local RawTelemetry = Packet({
-	name = "Debug.RawTelemetry",
+local rawTelemetry = packet({
+	name = "Debug.rawTelemetry",
 	raw = true,
 })
 ```
@@ -260,9 +261,9 @@ PacketPlus при этом сохраняет имя пакета, иденти�
 
 Ограничения сырого режима:
 
-- нельзя задавать `args` или `arg`;
+- нельзя задавать `arguments`;
 - нельзя задавать сериализованные параметры ответа;
-- `Serialize()` и `Deserialize()` не поддерживаются;
+- `serialize()` и `deserialize()` не поддерживаются;
 - экономии размера полезной нагрузки сам по себе он не дает.
 
 Сырой и ненадежный режимы можно совместить: `raw = true` вместе с
@@ -273,10 +274,10 @@ PacketPlus при этом сохраняет имя пакета, иденти�
 Ненадежный режим включается полем `unreliable`:
 
 ```lua
-local Look = Packet({
-	name = "Player.Look",
+local look = packet({
+	name = "Player.look",
 	unreliable = true,
-	args = { Packet.Vector3F32 },
+	arguments = { packet.Vector3F32 },
 })
 ```
 
@@ -294,8 +295,8 @@ Studio выводит предупреждение не чаще одного р
 
 ## Отладка
 
-Глобальная отладка включается через `Packet.globalDebug = true`, отладка
-конкретного пакета — через `debug = true` в конфигурации. В `Packet.debug`
+Глобальная отладка включается через `packet.globalDebug = true`, отладка
+конкретного пакета — через `debug = true` в конфигурации. В `packet.debug`
 хранятся `lastSend`, `lastReceive`, `lastRequest`, `lastRateLimit` и счетчики
 `sent`, `received`, `rateLimited`.
 
@@ -321,45 +322,45 @@ Studio выводит предупреждение не чаще одного р
 Цвета и последовательности: `Color3`, `BrickColor`, `NumberRange`,
 `NumberSequence`, `ColorSequence`.
 
-Объекты Roblox: `Instance`, `EnumItem`, `Enum(enumType)`.
+Объекты Roblox: `Instance`, `EnumItem`, `packet.enum(enumType)`.
 
 Гибкий тип: `Any`.
 
 ## Операторы типов
 
-`Packet.Array(type)` описывает массив, длина хранится как `NumberU16`.
+`packet.array(type)` описывает массив, длина хранится как `NumberU16`.
 
-`Packet.Map(keyType, valueType)` описывает словарь, количество пар хранится
+`packet.map(keyType, valueType)` описывает словарь, количество пар хранится
 как `NumberU16`; порядок обхода словаря не должен иметь значения.
 
-`Packet.Optional(type)` описывает значение или `nil`; перед значением пишется
+`packet.optional(type)` описывает значение или `nil`; перед значением пишется
 один байт: `0` — значения нет, `1` — значение есть.
 
-`Packet.Or(typeA, typeB, ...)` описывает один из вариантов; перед значением
+`packet.oneOf(typeA, typeB, ...)` описывает один из вариантов; перед значением
 пишется индекс варианта, поддерживается до 255 вариантов.
 
-`Packet.Enum(enumType)` принимает только конкретное перечисление и хранит его
+`packet.enum(enumType)` принимает только конкретное перечисление и хранит его
 значение как `NumberU16`.
 
 ## Таблицы и структуры
 
-Таблица с одним типом считается массивом: `args = { { Packet.NumberU16 } }`.
-Для ясности лучше писать `Packet.Array(Packet.NumberU16)`.
+Таблица с одним типом считается массивом: `arguments = { { packet.NumberU16 } }`.
+Для ясности лучше писать `packet.array(packet.NumberU16)`.
 
 Таблица с именованными полями считается структурой, например
-`{ health = Packet.NumberU8, armor = Packet.NumberU8 }`. Ключи структуры
+`{ health = packet.NumberU8, armor = packet.NumberU8 }`. Ключи структуры
 сортируются, поэтому порядок записи стабилен.
 
 ## Ручная сериализация
 
 ```lua
-local bytes, instances = MyPacket:Serialize(10, "hello")
-local numberValue, text = MyPacket:Deserialize(bytes, instances)
+local bytes, instances = myPacket:serialize(10, "hello")
+local numberValue, text = myPacket:deserialize(bytes, instances)
 ```
 
 Это удобно для тестов, измерения размера и бенчмарков. Не работает для сырых
-пакетов. Если `Any` ушел в запасной сырой путь, ручный `Serialize()` тоже
-может быть неподходящим: такой пакет лучше отправлять через `Fire`.
+пакетов. Если `Any` ушел в запасной сырой путь, ручный `serialize()` тоже
+может быть неподходящим: такой пакет лучше отправлять через `fire`.
 
 ## Добавление своих типов
 
@@ -373,48 +374,48 @@ src/ReplicatedStorage/Packages/Packet/Types/Rules
 
 ```lua
 return function(registry)
-	local context = registry.Context
+	local context = registry.context
 	local descriptor = ("MyU8" :: any) :: number
 
 	local function readMyU8()
-		return context.ReadU8()
+		return context.readU8()
 	end
 
 	local function writeMyU8(value: number)
-		context.Allocate(1)
-		context.WriteU8(value)
+		context.allocate(1)
+		context.writeU8(value)
 	end
 
-	registry.RegisterType("MyU8", descriptor, readMyU8, writeMyU8)
+	registry.registerType("MyU8", descriptor, readMyU8, writeMyU8)
 end
 ```
 
 После загрузки тип доступен как:
 
 ```lua
-Packet.MyU8
+packet.MyU8
 ```
 
 Важные правила:
 
 - чтение и запись должны быть симметричны;
-- перед записью вызывайте `context.Allocate(bytes)`;
+- перед записью вызывайте `context.allocate(bytes)`;
 - число записанных и прочитанных байт должно совпадать;
 - тип должен существовать и на клиенте, и на сервере;
 - проверяйте диапазоны значений, если тип ограничен;
 - не регистрируйте два разных типа с одним именем.
 
-Для простых фиксированных типов можно использовать `RuleBuilders.fixed`.
-Для списков заранее известных значений есть `RuleBuilders.staticList`.
+Для простых фиксированных типов можно использовать `ruleBuilders.fixed`.
+Для списков заранее известных значений есть `ruleBuilders.staticList`.
 
 Чтобы добавить поддержку внутри `Any`, можно зарегистрировать псевдоним:
 
 ```lua
-registry.RegisterAnyAlias(40, "Vector3", descriptor)
+registry.registerAnyAlias(40, "Vector3", descriptor)
 ```
 
 Идентификатор должен быть уникальным. Для полностью ручного варианта есть
-`registry.RegisterAny(typeId, valueType, read, write)`.
+`registry.registerAny(typeId, valueType, read, write)`.
 
 ## Бенчмарки
 
