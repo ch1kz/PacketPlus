@@ -22,6 +22,7 @@ local packetFactory = {}
 local descriptorMarkers = {
 	types.arrayTypeMarker,
 	types.mapTypeMarker,
+	types.structTypeMarker,
 	types.optionalTypeMarker,
 	types.orTypeMarker,
 	types.enumTypeMarker,

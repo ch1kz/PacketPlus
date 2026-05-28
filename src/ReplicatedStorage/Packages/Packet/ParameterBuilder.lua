@@ -8,6 +8,7 @@ local writes = types.writes
 local packetTypes = types.types
 local arrayTypeMarker = types.arrayTypeMarker
 local mapTypeMarker = types.mapTypeMarker
+local structTypeMarker = types.structTypeMarker
 local optionalTypeMarker = types.optionalTypeMarker
 local orTypeMarker = types.orTypeMarker
 local enumTypeMarker = types.enumTypeMarker
@@ -128,6 +129,42 @@ function parameterBuilder.parametersToFunctions(parameters: { any }): ({ () -> a
 	end
 
 	return readFunctions, writeFunctions
+end
+
+local function structToFunctions(fields: { [any]: any }): (() -> any, (any) -> ())
+	local keys = {}
+
+	for key in fields do
+		table.insert(keys, key)
+	end
+
+	table.sort(keys)
+
+	local readFunctions = table.create(#keys)
+	local writeFunctions = table.create(#keys)
+
+	for index, key in keys do
+		local parameter = fields[key]
+		readFunctions[index], writeFunctions[index] = parameterBuilder.parameterToFunctions(parameter)
+	end
+
+	local function readStruct()
+		local values = {}
+
+		for index, readFunction in readFunctions do
+			values[keys[index]] = readFunction()
+		end
+
+		return values
+	end
+
+	local function writeStruct(values: { [any]: any })
+		for index, writeFunction in writeFunctions do
+			writeFunction(values[keys[index]])
+		end
+	end
+
+	return readStruct, writeStruct
 end
 
 function parameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (any) -> ())
@@ -280,6 +317,16 @@ function parameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 		return readMap, writeMap
 	end
 
+	if rawget(parameters, structTypeMarker) == true then
+		local fields = rawget(parameters, "fields")
+
+		if type(fields) ~= "table" then
+			error("packet.struct descriptor must contain fields", 2)
+		end
+
+		return structToFunctions(fields)
+	end
+
 	if #parameters == 1 then
 		local parameter = parameters[1]
 		local readFunction, writeFunction = parameterBuilder.parameterToFunctions(parameter)
@@ -306,39 +353,7 @@ function parameterBuilder.tableToFunctions(parameters: { any }): (() -> any, (an
 		return readArray, writeArray
 	end
 
-	local keys = {}
-
-	for key in parameters do
-		table.insert(keys, key)
-	end
-
-	table.sort(keys)
-
-	local readFunctions = table.create(#keys)
-	local writeFunctions = table.create(#keys)
-
-	for index, key in keys do
-		local parameter = parameters[key]
-		readFunctions[index], writeFunctions[index] = parameterBuilder.parameterToFunctions(parameter)
-	end
-
-	local function readStruct()
-		local values = {}
-
-		for index, readFunction in readFunctions do
-			values[keys[index]] = readFunction()
-		end
-
-		return values
-	end
-
-	local function writeStruct(values: { [any]: any })
-		for index, writeFunction in writeFunctions do
-			writeFunction(values[keys[index]])
-		end
-	end
-
-	return readStruct, writeStruct
+	return structToFunctions(parameters)
 end
 
 function parameterBuilder.readParameters(readFunctions: { () -> any }): ...any

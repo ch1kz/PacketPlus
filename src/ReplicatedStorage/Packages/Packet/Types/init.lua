@@ -22,6 +22,7 @@ return table.freeze({
 	ended = bufferContext.ended,
 	arrayTypeMarker = registry.arrayTypeMarker,
 	mapTypeMarker = registry.mapTypeMarker,
+	structTypeMarker = registry.structTypeMarker,
 	optionalTypeMarker = registry.optionalTypeMarker,
 	orTypeMarker = registry.orTypeMarker,
 	enumTypeMarker = registry.enumTypeMarker,

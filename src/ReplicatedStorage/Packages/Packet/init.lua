@@ -45,6 +45,7 @@ type PacketModuleFields = {
 	oneOf: (...any) -> any,
 	enum: (enumType: any) -> EnumItem,
 	map: (keyType: any, valueType: any) -> any,
+	struct: (fields: { [any]: any }) -> any,
 	array: (valueType: any) -> any,
 	Nil: nil,
 
